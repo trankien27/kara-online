@@ -13,6 +13,10 @@ npm.cmd start
 
 Mở [http://localhost:3000](http://localhost:3000). Khi chưa có khóa API, trang có danh sách bài mẫu, tìm trong danh sách đó và phát từ liên kết YouTube dán vào ô tìm kiếm.
 
+Lần đầu mở trang, chọn **TV**, **Máy tính** hoặc **Điện thoại**. Lựa chọn được lưu theo trình duyệt và có thể đổi trong **Cài đặt**. Chế độ TV ưu tiên video, còn bảng tìm bài và hàng chờ có thể mở từ trình phát.
+
+Chạy `npm test` để kiểm tra việc hết hạn, gửi lại và đóng phiên micro, cùng chính sách bộ nhớ đệm cho tìm kiếm trên Netlify. Bộ kiểm thử dùng phản hồi mô phỏng nên không cần khóa API hay thiết bị thật.
+
 ## Bật tìm kiếm trên YouTube
 
 1. Bật **YouTube Data API v3** trong Google Cloud và tạo khóa API theo [hướng dẫn của Google](https://developers.google.com/youtube/data/getting-started).
@@ -30,7 +34,9 @@ Trên bản Netlify, mở **Micro điện thoại** để trang tự tạo mã Q
 
 ## Micro điện thoại
 
-Trên PC, mở **Micro điện thoại** trong Kara Online và chọn **Cáp USB** hoặc **Wi-Fi**. Tạo mã ghép nối, quét bằng điện thoại, sau đó bấm **Bật micro** và cấp quyền. Giọng hát phát qua loa PC trong lúc YouTube phát nhạc. Mở bảng micro trong trình phát để chỉnh âm lượng hoặc ngắt kết nối.
+Trên PC, mở **Micro điện thoại** trong Kara Online và chọn **Cáp USB** hoặc **Wi-Fi**. Tạo mã ghép nối, quét bằng điện thoại, sau đó bấm **Bật micro** và cấp quyền. Giọng hát phát qua loa PC trong lúc YouTube phát nhạc.
+
+Trên cùng một trình phát có thể ghép tối đa **4 micro điện thoại**. Sau khi mic đầu tiên kết nối, chọn **Thêm micro** để tạo mã riêng cho điện thoại tiếp theo. Mỗi mic có âm lượng, đồng hồ tín hiệu và nút ngắt riêng. Cách thêm mic này cũng áp dụng cho ghép nối QR trên Netlify.
 
 ### Chuẩn bị mạng
 

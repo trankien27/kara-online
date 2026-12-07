@@ -43,32 +43,55 @@ export async function handleSignal(request, store) {
     const expires = Date.now() + roomLifetime;
     const link = new URL(`/mic-phone.html?online#${id}`, url.origin).href;
     const qr = await QRCode.toDataURL(link, { margin: 2, width: 220 });
-    await store.setJSON(`${id}/room`, { offer, host, expires });
-    return json({ id, host, qr, link, expires }, 201);
+    await store.setJSON(`${id}/room`, { offer, host, expires, answer: null });
+    return json({ id, host, qr, link, expires, remainingMs: Math.max(0, expires - Date.now()) }, 201);
   }
 
   if (typeof id !== 'string' || !tokenPattern.test(id)) return json({ error: 'Mã ghép nối không hợp lệ.' }, 400);
   const roomKey = `${id}/room`;
   const answerKey = `${id}/answer`;
-  const room = await store.get(roomKey, { type: 'json' });
+  const stored = await store.getWithMetadata(roomKey, { type: 'json' });
+  const room = stored?.data;
   if (!room || room.expires <= Date.now()) {
-    if (room) await Promise.all([store.delete(roomKey), store.delete(answerKey)]);
+    if (room) await deleteRoom(store, roomKey, answerKey, room);
     return json({ error: 'Mã ghép nối đã hết hạn. Hãy tạo mã mới trên máy tính.' }, 404);
   }
   if (action === 'offer') return json({ offer: room.offer });
   if (action === 'answer') {
     const answer = description(sdp, 'answer');
     if (!answer) return json({ error: 'Điện thoại chưa tạo được kết nối.' }, 400);
-    const { modified } = await store.setJSON(answerKey, answer, { onlyIfNew: true });
-    return modified ? json({ paired: true }) : json({ error: 'Mã này đã được sử dụng.' }, 409);
+    if (sameAnswer(room.answer, answer)) return json({ paired: true });
+    if (!room.answer) {
+      if (room.answer === undefined) {
+        const previous = await store.get(answerKey, { type: 'json' });
+        if (sameAnswer(previous, answer)) return json({ paired: true });
+        if (previous) return json({ error: 'Mã này đã được sử dụng.' }, 409);
+      }
+      const { modified } = await store.setJSON(roomKey, { ...room, answer }, { onlyIfMatch: stored.etag });
+      if (modified) return json({ paired: true });
+      const updated = await store.get(roomKey, { type: 'json' });
+      if (updated?.expires > Date.now() && sameAnswer(updated.answer, answer)) return json({ paired: true });
+    }
+    return json({ error: 'Mã này đã được sử dụng hoặc đã đóng.' }, 409);
   }
   if (host !== room.host) return json({ error: 'Mã điều khiển không hợp lệ.' }, 403);
-  if (action === 'poll') return json({ answer: await store.get(answerKey, { type: 'json' }) });
+  if (action === 'poll') {
+    return json({ answer: room.answer === undefined ? await store.get(answerKey, { type: 'json' }) : room.answer });
+  }
   if (action === 'close') {
-    await Promise.all([store.delete(roomKey), store.delete(answerKey)]);
+    await deleteRoom(store, roomKey, answerKey, room);
     return json({ closed: true });
   }
   return json({ error: 'Yêu cầu ghép nối không hợp lệ.' }, 400);
+}
+
+function sameAnswer(first, second) {
+  return first?.type === second.type && first.sdp === second.sdp;
+}
+
+async function deleteRoom(store, roomKey, answerKey, room) {
+  await store.delete(roomKey);
+  if (room.answer === undefined) await store.delete(answerKey);
 }
 
 export default async (request) => {

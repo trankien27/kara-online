@@ -18,5 +18,10 @@ export default async (request) => {
     return Response.json({ youtubeSearch: hasYouTubeKey, microphoneModes: ['online'] }, { headers });
   }
   const { status, data } = await videoSearch(searchParams);
-  return Response.json(data, { status, headers });
+  const searchHeaders = status === 200 && pathname === '/api/videos' ? {
+    ...headers,
+    'Netlify-CDN-Cache-Control': 'public, durable, s-maxage=300',
+    'Netlify-Vary': 'query=q|pageToken',
+  } : headers;
+  return Response.json(data, { status, headers: searchHeaders });
 };

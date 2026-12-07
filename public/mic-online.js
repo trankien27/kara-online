@@ -1,4 +1,4 @@
-export async function signalMic(action, data, options) {
+async function requestSignal(action, data, options) {
   const timeout = AbortSignal.timeout(10_000);
   const response = await fetch('/api/mic-online', {
     ...options,
@@ -8,8 +8,43 @@ export async function signalMic(action, data, options) {
     body: JSON.stringify({ action, ...data }),
   });
   const result = await response.json().catch(() => null);
-  if (!response.ok || !result) throw new Error(result?.error || 'Chưa kết nối được micro. Hãy thử lại.');
+  if (!response.ok || !result) {
+    const message = response.status === 429
+      ? 'Có quá nhiều lượt ghép nối. Hãy thử lại sau ít phút.'
+      : result?.error || 'Chưa kết nối được micro. Hãy thử lại.';
+    throw Object.assign(new Error(message), { status: response.status });
+  }
   return result;
+}
+
+function wait(ms, signal) {
+  signal?.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    function abort() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal?.addEventListener('abort', abort, { once: true });
+  });
+}
+
+export async function signalMic(action, data, options) {
+  const canRetry = action === 'poll' || action === 'answer';
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await requestSignal(action, data, options);
+    } catch (error) {
+      options?.signal?.throwIfAborted();
+      const transient = error.name === 'TypeError' || error.name === 'TimeoutError'
+        || [502, 503, 504].includes(error.status);
+      if (!canRetry || !transient || attempt >= 2) throw error;
+      await wait(700 * 2 ** attempt, options?.signal);
+    }
+  }
 }
 
 export async function gatherMic(peer, description, signal) {
@@ -39,10 +74,12 @@ export async function gatherMic(peer, description, signal) {
 }
 
 export async function waitMicAnswer(room, signal) {
-  while (!signal.aborted && Date.now() < room.expires) {
+  const remaining = room.remainingMs ?? room.expires - Date.now();
+  const deadline = performance.now() + remaining;
+  while (!signal.aborted && performance.now() < deadline) {
     const { answer } = await signalMic('poll', { id: room.id, host: room.host }, { signal });
     if (answer) return answer;
-    await new Promise((resolve) => setTimeout(resolve, 1600));
+    await wait(1600, signal);
   }
   signal.throwIfAborted();
   throw new Error('Mã QR đã hết hạn. Hãy tạo mã mới.');

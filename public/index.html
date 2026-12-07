@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.js"></script>
   <script type="module" src="/mic-desktop.js"></script>
+  <script type="module" src="/device-mode.js"></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -63,6 +64,7 @@
       </form>
       <button type="button" class="link-button mic-trigger" data-open-mic aria-label="Micro điện thoại"><svg class="icon"><use href="#icon-mic"/></svg><span>Micro điện thoại</span></button>
       <button type="button" class="link-button queue-trigger" data-open-queue aria-haspopup="dialog"><svg class="icon"><use href="#icon-queue"/></svg><span class="queue-label">Hàng chờ</span><span class="queue-count" aria-hidden="true">0</span></button>
+      <button type="button" class="link-button settings-trigger" data-open-device-mode aria-haspopup="dialog" aria-label="Cài đặt"><svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="17" r="2" fill="currentColor"/></svg><span>Cài đặt</span></button>
       <button type="button" class="link-button" data-focus-search><svg class="icon"><use href="#icon-link"/></svg><span>Phát từ link</span></button>
     </header>
 
@@ -101,13 +103,14 @@
         <p id="player-status" class="player-status" role="status" hidden></p>
         <div class="player-footer">
           <div class="player-actions">
+            <button type="button" class="link-button tv-watch-toggle" aria-expanded="false" aria-controls="watch-sidebar">Tìm bài và hàng chờ</button>
             <button type="button" class="link-button mic-trigger" data-open-mic><svg class="icon"><use href="#icon-mic"/></svg>Micro</button>
             <button id="player-next" type="button" class="link-button" hidden><svg class="icon"><use href="#icon-next"/></svg>Bài tiếp theo</button>
           </div>
           <a id="player-link" target="_blank" rel="noopener">Mở trên YouTube <svg class="icon"><use href="#icon-external"/></svg></a>
         </div>
       </div>
-      <aside class="watch-sidebar" aria-label="Chọn bài trong lúc phát">
+      <aside class="watch-sidebar" id="watch-sidebar" aria-label="Chọn bài trong lúc phát">
         <div class="watch-switch" role="group" aria-label="Chọn bảng bên">
           <button type="button" class="watch-view" aria-controls="watch-search" aria-pressed="true">
             <svg class="icon"><use href="#icon-search"/></svg>Tìm bài
@@ -129,6 +132,21 @@
         </section>
         <section id="watch-queue" class="watch-panel watch-scroll" aria-label="Hàng chờ" hidden></section>
       </aside>
+    </div>
+  </dialog>
+
+  <dialog id="device-panel" class="player device-panel" aria-labelledby="device-title">
+    <div class="player-header">
+      <div>
+        <h2 id="device-title">Bạn đang dùng thiết bị nào?</h2>
+        <p id="device-description">Chọn giao diện phù hợp với thiết bị của bạn.</p>
+      </div>
+      <form method="dialog" id="device-close" hidden><button class="close-button" aria-label="Đóng cài đặt"><svg class="icon"><use href="#icon-close"/></svg></button></form>
+    </div>
+    <div class="device-options" role="group" aria-label="Chế độ thiết bị">
+      <button type="button" data-device-choice="tv"><strong>TV</strong><span>Video lớn, mở tìm bài và hàng chờ khi cần.</span></button>
+      <button type="button" data-device-choice="desktop"><strong>Máy tính</strong><span>Video và cột tìm bài nằm cạnh nhau.</span></button>
+      <button type="button" data-device-choice="phone"><strong>Điện thoại</strong><span>Giao diện dọc, nút và danh sách dễ chạm.</span></button>
     </div>
   </dialog>
 
@@ -171,19 +189,28 @@
           <input id="mic-link" type="text" readonly aria-label="Liên kết ghép nối" hidden>
         </div>
       </div>
-      <div id="mic-levels" class="mic-levels" hidden>
-        <label for="mic-volume">Âm lượng micro</label>
-        <input id="mic-volume" type="range" min="0" max="100" value="35">
-        <label for="mic-signal">Tín hiệu</label>
-        <meter id="mic-signal" min="0" max="1" value="0"></meter>
-      </div>
-      <audio id="mic-online-audio" autoplay playsinline controls hidden aria-label="Phát tiếng micro"></audio>
+      <div id="mic-sessions" class="mic-sessions"></div>
       <div class="mic-actions">
-        <button id="mic-start" type="button" class="primary-button">Tạo mã ghép nối</button>
-        <button id="mic-stop" type="button" class="link-button" hidden>Ngắt kết nối</button>
+        <button id="mic-start" type="button" class="primary-button">Thêm micro</button>
+        <button id="mic-stop" type="button" class="link-button" hidden>Hủy ghép nối</button>
       </div>
     </div>
   </dialog>
+
+  <template id="mic-session-template">
+    <section class="mic-session">
+      <div class="mic-session-header">
+        <h3></h3>
+        <button type="button" class="link-button mic-disconnect">Ngắt kết nối</button>
+      </div>
+      <p class="mic-session-state" role="status"></p>
+      <div class="mic-levels">
+        <label>Âm lượng <input type="range" min="0" max="100" value="25"></label>
+        <label>Tín hiệu <meter min="0" max="1" value="0"></meter></label>
+      </div>
+      <audio autoplay playsinline controls hidden></audio>
+    </section>
+  </template>
 
   <template id="video-card">
     <article class="video-card">
