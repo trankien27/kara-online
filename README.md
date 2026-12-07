@@ -20,6 +20,12 @@ Mở [http://localhost:3000](http://localhost:3000). Khi chưa có khóa API, tr
 
 Máy chủ giữ khóa và gọi [YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/search/list) để lấy video cho mục Khám phá và kết quả tìm kiếm. Trình duyệt phát qua [trình phát nhúng YouTube](https://developers.google.com/youtube/player_parameters) và có liên kết mở video trên YouTube khi cần.
 
+## Deploy lên Netlify
+
+Kết nối repo GitHub và chọn nhánh `main` làm nhánh production. [netlify.toml](netlify.toml) xuất bản thư mục `public` và triển khai API tìm kiếm dưới dạng Netlify Function.
+
+Thêm biến `YOUTUBE_API_KEY` trong **Project configuration → Environment variables** trên Netlify, chọn phạm vi **Functions** nếu có, rồi chạy lại deploy. Khi chưa có biến này, bản web dùng danh sách mẫu. Micro qua USB hoặc Wi-Fi dùng bản máy chủ chạy trên PC theo hướng dẫn bên dưới.
+
 ## Micro điện thoại
 
 Trên PC, mở **Micro điện thoại** trong Kara Online và chọn **Cáp USB** hoặc **Wi-Fi**. Tạo mã ghép nối, quét bằng điện thoại, sau đó bấm **Bật micro** và cấp quyền. Giọng hát phát qua loa PC trong lúc YouTube phát nhạc. Mở bảng micro trong trình phát để chỉnh âm lượng hoặc ngắt kết nối.
