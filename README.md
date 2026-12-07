@@ -1,0 +1,59 @@
+# Kara Online
+
+Ứng dụng karaoke tiếng Việt dùng YouTube để tìm, duyệt và phát video ngay trong trình duyệt.
+
+## Chạy trên máy
+
+Yêu cầu Node.js 22 trở lên.
+
+```powershell
+npm.cmd install
+npm.cmd start
+```
+
+Mở [http://localhost:3000](http://localhost:3000). Khi chưa có khóa API, trang có danh sách bài mẫu, tìm trong danh sách đó và phát từ liên kết YouTube dán vào ô tìm kiếm.
+
+## Bật tìm kiếm trên YouTube
+
+1. Bật **YouTube Data API v3** trong Google Cloud và tạo khóa API theo [hướng dẫn của Google](https://developers.google.com/youtube/data/getting-started).
+2. Sao chép `.env.example` thành `.env`, điền khóa vào `YOUTUBE_API_KEY` và khởi động lại app.
+
+Máy chủ giữ khóa và gọi [YouTube Data API](https://developers.google.com/youtube/data/reference/rest/v3/search/list) để lấy video cho mục Khám phá và kết quả tìm kiếm. Trình duyệt phát qua [trình phát nhúng YouTube](https://developers.google.com/youtube/player_parameters) và có liên kết mở video trên YouTube khi cần.
+
+## Micro điện thoại
+
+Trên PC, mở **Micro điện thoại** trong Kara Online và chọn **Cáp USB** hoặc **Wi-Fi**. Tạo mã ghép nối, quét bằng điện thoại, sau đó bấm **Bật micro** và cấp quyền. Giọng hát phát qua loa PC trong lúc YouTube phát nhạc. Mở bảng micro trong trình phát để chỉnh âm lượng hoặc ngắt kết nối.
+
+### Chuẩn bị mạng
+
+- **Android qua USB**. Dùng cáp USB truyền dữ liệu, bật chia sẻ mạng qua USB trong cài đặt điểm phát sóng. Tắt Wi-Fi trên điện thoại để ưu tiên đường dây. [Hướng dẫn Android](https://support.google.com/android/answer/9059108)
+- **iPhone qua USB trên Windows**. Bật Điểm truy cập cá nhân, cắm cáp dữ liệu, chọn kết nối qua USB và xác nhận tin cậy máy tính. Windows cần Apple Devices hoặc iTunes theo hướng dẫn của Apple. [Hướng dẫn Apple](https://support.apple.com/111785)
+- **Wi-Fi**. Cho PC và điện thoại vào cùng mạng Wi-Fi.
+
+Chạy `ipconfig` trên PC để lấy IPv4 của từng bộ điều hợp. Chế độ USB cần IPv4 của bộ điều hợp do chia sẻ mạng qua cáp tạo ra trên PC. Chế độ Wi-Fi cần IPv4 của bộ điều hợp Wi-Fi trên PC. Nếu bật cả hai, dùng hai địa chỉ IPv4 khác nhau. Khi ghép nối thất bại, kiểm tra điện thoại truy cập được địa chỉ đó qua cổng HTTPS đã cấu hình.
+
+### HTTPS cho trang micro
+
+Trình duyệt trên điện thoại cần kết nối HTTPS đáng tin cậy để cấp quyền micro. [Điều kiện của getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+
+Có thể tạo chứng chỉ cục bộ bằng [mkcert](https://github.com/FiloSottile/mkcert). Ví dụ dưới đây dùng hai IPv4 minh họa, hãy thay bằng địa chỉ lấy từ `ipconfig` và bỏ địa chỉ của chế độ bạn chưa dùng.
+
+```powershell
+New-Item -ItemType Directory -Path .mic-tls -Force
+mkcert -cert-file .mic-tls/phone.pem -key-file .mic-tls/phone-key.pem 192.168.42.120 192.168.1.20
+mkcert -CAROOT
+```
+
+Cài và tin cậy **chứng chỉ CA công khai** `rootCA.pem` của mkcert trên điện thoại. Trên iPhone, bật tin cậy hoàn toàn cho CA sau khi cài hồ sơ. Giữ các tệp khóa riêng trên PC. [Tin cậy chứng chỉ cài thủ công trên iPhone](https://support.apple.com/102390)
+
+Thêm các dòng tương ứng vào `.env` rồi khởi động lại app. Giữ giá trị `YOUTUBE_API_KEY` đang có.
+
+```dotenv
+MIC_PORT=3443
+MIC_USB_ORIGIN=https://192.168.42.120:3443
+MIC_WIFI_ORIGIN=https://192.168.1.20:3443
+MIC_TLS_CERT=.mic-tls/phone.pem
+MIC_TLS_KEY=.mic-tls/phone-key.pem
+```
+
+Trang điều khiển PC vẫn ở [http://localhost:3000](http://localhost:3000). Trang ghép nối và âm thanh từ điện thoại dùng cổng HTTPS riêng. Mã ghép nối chờ tối đa 5 phút. Âm thanh mono được chuyển trực tiếp về máy tính theo từng gói ngắn qua WebSocket, với bộ đệm phát nhỏ hơn ở chế độ USB. Tổng độ trễ còn phụ thuộc vào trình duyệt, điện thoại và loa. Dùng loa có dây nếu muốn giảm thêm độ trễ ở đầu phát.

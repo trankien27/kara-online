@@ -1,0 +1,176 @@
+import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:https';
+import { isIPv4 } from 'node:net';
+import QRCode from 'qrcode';
+import { WebSocket, WebSocketServer } from 'ws';
+
+const securePort = Number(process.env.MIC_PORT || 3443);
+const waitingTime = 5 * 60 * 1000;
+const packetBytes = 1024;
+const modes = ['wifi', 'usb'];
+const rooms = new Map();
+const websocket = new WebSocketServer({
+  noServer: true,
+  maxPayload: packetBytes,
+  perMessageDeflate: false,
+});
+const phoneFiles = new Map([
+  ['/mic', ['mic-phone.html', 'text/html; charset=utf-8']],
+  ['/mic-phone.js', ['mic-phone.js', 'text/javascript; charset=utf-8']],
+  ['/mic-audio.js', ['mic-audio.js', 'text/javascript; charset=utf-8']],
+  ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
+]);
+
+function readOrigin(mode) {
+  const value = process.env[`MIC_${mode.toUpperCase()}_ORIGIN`]?.trim();
+  if (!value) return null;
+  const url = new URL(value);
+  if (url.protocol !== 'https:' || !isIPv4(url.hostname) || url.username || url.password
+    || url.pathname !== '/' || url.search || url.hash || Number(url.port || 443) !== securePort) {
+    throw new Error('Địa chỉ micro cần là một HTTPS origin với IPv4 và cổng MIC_PORT.');
+  }
+  return url;
+}
+
+function localAddress(socket) {
+  return socket?.localAddress?.replace(/^::ffff:/, '');
+}
+
+function isDesktop(request) {
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress)
+    && /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(request.headers.host ?? '')
+    && request.headers.origin === `http://${request.headers.host}`;
+}
+
+function transmit(socket, message) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+}
+
+function removeRoom(room) {
+  rooms.delete(room.id);
+  room.desktop?.close(1000);
+  room.phone?.close(1000);
+}
+
+const maintenance = setInterval(() => {
+  for (const room of rooms.values()) {
+    if (!room.phone && room.expires <= Date.now()) removeRoom(room);
+    for (const socket of [room.desktop, room.phone]) {
+      if (!socket || socket.readyState !== WebSocket.OPEN) continue;
+      if (!socket.alive) socket.terminate();
+      else {
+        socket.alive = false;
+        socket.ping();
+      }
+    }
+  }
+}, 15_000);
+maintenance.unref();
+
+function acceptSocket(socket, room, role) {
+  room[role] = socket;
+  socket.alive = true;
+  socket.on('pong', () => { socket.alive = true; });
+  socket.on('error', () => socket.terminate());
+  if (role === 'phone') transmit(room.desktop, { type: 'phone-connected' });
+  socket.on('message', (packet, binary) => {
+    if (role !== 'phone' || !binary || packet.length !== packetBytes) {
+      socket.close(1008);
+      return;
+    }
+    if (room.desktop?.readyState === WebSocket.OPEN && room.desktop.bufferedAmount < room.maxBuffered) {
+      room.desktop.send(packet, { binary: true });
+    }
+  });
+  socket.on('close', () => {
+    if (room[role] !== socket) return;
+    if (role === 'desktop') {
+      removeRoom(room);
+    } else {
+      room.phone = null;
+      room.expires = Date.now() + waitingTime;
+      transmit(room.desktop, { type: 'phone-disconnected' });
+    }
+  });
+}
+
+function upgrade(role, request, socket, head) {
+  const match = /^\/mic-socket\/([a-zA-Z0-9_-]{24})$/.exec(request.url);
+  const room = match && rooms.get(match[1]);
+  const source = role === 'desktop'
+    ? isDesktop(request)
+    : localAddress(request.socket) === room?.origin.hostname
+      && request.headers.origin === room.origin.origin;
+  if (!room || !source || room[role] || (role === 'phone' && room.desktop?.readyState !== WebSocket.OPEN)
+    || (!room.phone && room.expires <= Date.now())) {
+    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  websocket.handleUpgrade(request, socket, head, (connection) => acceptSocket(connection, room, role));
+}
+
+export async function startMicrophone(desktopServer) {
+  const origins = new Map();
+  desktopServer.on('upgrade', (request, socket, head) => upgrade('desktop', request, socket, head));
+  try {
+    const settings = modes.map((mode) => [mode, readOrigin(mode)]).filter(([, origin]) => origin);
+    if (settings.length) {
+      const interfaces = settings.map(([, origin]) => origin.hostname);
+      if (new Set(interfaces).size !== interfaces.length) {
+        throw new Error('Wi-Fi và USB cần hai địa chỉ IP khác nhau.');
+      }
+      const [key, cert] = await Promise.all([
+        readFile(process.env.MIC_TLS_KEY || ''),
+        readFile(process.env.MIC_TLS_CERT || ''),
+      ]);
+      const phoneServer = createServer({ key, cert }, async (request, response) => {
+        const filename = phoneFiles.get(request.url);
+        if (request.method !== 'GET' || !filename || !interfaces.includes(localAddress(request.socket))) {
+          response.writeHead(404).end();
+          return;
+        }
+        try {
+          const [file, type] = filename;
+          const body = await readFile(new URL(`./public/${file}`, import.meta.url));
+          response.writeHead(200, {
+            'Content-Type': type,
+            'Cache-Control': 'no-store',
+            'Referrer-Policy': 'no-referrer',
+            'X-Content-Type-Options': 'nosniff',
+            'Permissions-Policy': 'microphone=(self)',
+          }).end(body);
+        } catch {
+          response.writeHead(500).end();
+        }
+      });
+      phoneServer.on('upgrade', (request, socket, head) => upgrade('phone', request, socket, head));
+      await new Promise((resolve, reject) => {
+        phoneServer.once('error', reject);
+        phoneServer.listen(securePort, '0.0.0.0', resolve);
+      });
+      for (const [mode, origin] of settings) origins.set(mode, origin);
+      console.log(`Micro điện thoại đang dùng HTTPS trên cổng ${securePort}.`);
+    }
+  } catch (error) {
+    console.warn(`Micro điện thoại chưa bật được. Kiểm tra cổng, địa chỉ và chứng chỉ HTTPS (${error.code || error.name}).`);
+  }
+
+  return {
+    getModes: () => [...origins.keys()],
+    async createRoom(request, url) {
+      if (!isDesktop(request)) {
+        return [403, { error: 'Hãy mở Kara Online trên máy tính để tạo mã ghép nối.' }];
+      }
+      const mode = url.searchParams.get('mode');
+      const origin = origins.get(mode);
+      if (!origin) return [503, { error: 'Chế độ này cần địa chỉ mạng và chứng chỉ HTTPS của máy tính.' }];
+      if (rooms.size >= 16) return [429, { error: 'Đã có quá nhiều phiên micro. Hãy thử lại sau.' }];
+      const id = randomBytes(18).toString('base64url');
+      const link = new URL(`/mic#${id}`, origin).href;
+      const qr = await QRCode.toDataURL(link, { margin: 2, width: 220 });
+      rooms.set(id, { id, origin, expires: Date.now() + waitingTime, maxBuffered: mode === 'usb' ? 4096 : 16384 });
+      return [201, { id, link, qr }];
+    },
+  };
+}

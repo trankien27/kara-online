@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101018">
+  <title>Kara Online — Karaoke trực tuyến</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%237948d8'/%3E%3Cg fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='13' y='6' width='6' height='13' rx='3'/%3E%3Cpath d='M9 15v1a7 7 0 0 0 14 0v-1m-7 8v4m-3 0h6'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+  <script type="module" src="/mic-desktop.js"></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></symbol>
+    <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></symbol>
+    <symbol id="icon-note" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/></symbol>
+    <symbol id="icon-heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></symbol>
+    <symbol id="icon-wave" viewBox="0 0 24 24"><path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z" fill="currentColor" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-youtube" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4" fill="currentColor" stroke="none"/><path d="m10 9 5 3-5 3z" fill="#fff" stroke="none"/></symbol>
+    <symbol id="icon-link" viewBox="0 0 24 24"><path d="M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 0 0-5.7-5.7L12 6m2 5a4 4 0 0 0-6-.5l-4 4a4 4 0 0 0 5.7 5.7L12 18"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="icon-external" viewBox="0 0 24 24"><path d="M13 5h6v6m0-6-9 9m7-1v6H5V7h6"/></symbol>
+  </svg>
+
+  <aside class="sidebar" aria-label="Điều hướng">
+    <a class="brand" href="/" aria-label="Kara Online — Trang chủ">
+      <span class="brand-mark"><svg class="icon"><use href="#icon-mic"/></svg></span>
+      <span>Kara<span class="brand-accent">Online</span></span>
+    </a>
+
+    <nav class="navigation">
+      <button class="nav-item is-active" type="button" data-category=""><svg class="icon"><use href="#icon-home"/></svg>Khám phá</button>
+      <button class="nav-item" type="button" data-focus-search><svg class="icon"><use href="#icon-search"/></svg>Tìm bài hát</button>
+    </nav>
+
+    <nav class="navigation category-navigation" aria-label="Thể loại">
+      <p class="nav-heading">Thể loại</p>
+      <button class="nav-item" type="button" data-category="Nhạc trẻ"><svg class="icon"><use href="#icon-note"/></svg>Nhạc trẻ</button>
+      <button class="nav-item" type="button" data-category="Nhạc trữ tình"><svg class="icon"><use href="#icon-heart"/></svg>Nhạc trữ tình</button>
+      <button class="nav-item" type="button" data-category="Acoustic"><svg class="icon"><use href="#icon-wave"/></svg>Acoustic</button>
+    </nav>
+
+    <p class="sidebar-footer"><svg class="icon youtube-icon"><use href="#icon-youtube"/></svg>Video từ YouTube</p>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <form id="search-form" class="search" role="search">
+        <svg class="icon"><use href="#icon-search"/></svg>
+        <input id="search-input" type="search" name="q" maxlength="160" aria-label="Tìm bài hát, ca sĩ hoặc dán link YouTube" placeholder="Tìm bài hát, ca sĩ hoặc dán link YouTube…" required>
+        <button type="submit" class="search-submit" aria-label="Tìm kiếm">Tìm kiếm</button>
+      </form>
+      <button type="button" class="link-button mic-trigger" data-open-mic aria-label="Micro điện thoại"><svg class="icon"><use href="#icon-mic"/></svg><span>Micro điện thoại</span></button>
+      <button type="button" class="link-button" data-focus-search><svg class="icon"><use href="#icon-link"/></svg><span>Phát từ link</span></button>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-content">
+          <div class="hero-kicker"><svg class="icon"><use href="#icon-wave"/></svg>Karaoke trực tuyến</div>
+          <h1 id="hero-title">Bật nhạc.<br><span>Cất giọng.</span></h1>
+          <p>Tìm bản karaoke yêu thích trên YouTube<br class="hero-break"> và hát ngay trên trình duyệt.</p>
+          <button type="button" class="primary-button" data-play-first><svg class="icon"><use href="#icon-play"/></svg>Hát ngay</button>
+        </div>
+      </section>
+
+      <section class="library" id="library" aria-labelledby="library-title">
+        <div class="library-header">
+          <div>
+            <h2 id="library-title" tabindex="-1">Gợi ý cho bạn</h2>
+            <p id="library-description">Chọn một video để bắt đầu hát.</p>
+          </div>
+          <div class="filters" aria-label="Lọc video">
+            <button type="button" class="chip" data-category="" aria-pressed="true">Tất cả</button>
+            <button type="button" class="chip" data-category="Tone nam" aria-pressed="false">Tone nam</button>
+            <button type="button" class="chip" data-category="Tone nữ" aria-pressed="false">Tone nữ</button>
+          </div>
+        </div>
+        <p id="status" class="status" role="status" hidden></p>
+        <div id="videos" class="video-grid"></div>
+        <button id="load-more" type="button" class="link-button load-more" hidden>Xem thêm video</button>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="player" class="player" aria-labelledby="player-title">
+    <div class="player-header">
+      <div>
+        <h2 id="player-title"></h2>
+        <p id="player-channel"></p>
+      </div>
+      <form method="dialog"><button class="close-button" aria-label="Đóng trình phát" autofocus><svg class="icon"><use href="#icon-close"/></svg></button></form>
+    </div>
+    <div id="player-frame" class="player-frame"></div>
+    <div class="player-footer">
+      <button type="button" class="link-button mic-trigger" data-open-mic><svg class="icon"><use href="#icon-mic"/></svg>Micro</button>
+      <a id="player-link" target="_blank" rel="noopener">Mở trên YouTube <svg class="icon"><use href="#icon-external"/></svg></a>
+    </div>
+  </dialog>
+
+  <dialog id="mic-panel" class="player mic-panel" aria-labelledby="mic-title">
+    <div class="player-header">
+      <div>
+        <h2 id="mic-title">Micro điện thoại</h2>
+        <p>Nghe giọng hát qua loa máy tính.</p>
+      </div>
+      <form method="dialog"><button class="close-button" aria-label="Đóng bảng micro"><svg class="icon"><use href="#icon-close"/></svg></button></form>
+    </div>
+    <div class="mic-body">
+      <fieldset id="mic-modes" class="mic-modes">
+        <legend>Kết nối qua</legend>
+        <label><input type="radio" name="mic-mode" value="usb" checked> Cáp USB</label>
+        <label><input type="radio" name="mic-mode" value="wifi"> Wi-Fi</label>
+      </fieldset>
+      <p id="mic-hint" class="mic-hint"></p>
+      <p id="mic-status" class="status" role="status" hidden></p>
+      <div id="mic-pairing" class="mic-pairing" hidden>
+        <img id="mic-qr" width="164" height="164" alt="Mã QR ghép nối micro">
+        <div>
+          <p>Quét mã bằng điện thoại để bật micro.</p>
+          <button id="mic-copy" type="button" class="link-button">Sao chép liên kết</button>
+          <input id="mic-link" type="text" readonly aria-label="Liên kết ghép nối" hidden>
+        </div>
+      </div>
+      <div id="mic-levels" class="mic-levels" hidden>
+        <label for="mic-volume">Âm lượng micro</label>
+        <input id="mic-volume" type="range" min="0" max="100" value="35">
+        <label for="mic-signal">Tín hiệu</label>
+        <meter id="mic-signal" min="0" max="1" value="0"></meter>
+      </div>
+      <div class="mic-actions">
+        <button id="mic-start" type="button" class="primary-button">Tạo mã ghép nối</button>
+        <button id="mic-stop" type="button" class="link-button" hidden>Ngắt kết nối</button>
+      </div>
+    </div>
+  </dialog>
+
+  <template id="video-card">
+    <button type="button" class="video-card">
+      <span class="thumbnail">
+        <img alt="" width="320" height="180" loading="lazy" decoding="async">
+        <svg class="icon image-fallback"><use href="#icon-mic"/></svg>
+        <span class="card-play"><svg class="icon"><use href="#icon-play"/></svg></span>
+      </span>
+      <span class="video-info">
+        <span class="video-title"></span>
+        <span class="video-channel"></span>
+      </span>
+    </button>
+  </template>
+</body>
+</html>
