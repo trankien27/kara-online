@@ -2,18 +2,53 @@ const start = document.querySelector('#phone-start');
 const stop = document.querySelector('#phone-stop');
 const status = document.querySelector('#phone-status');
 const token = location.hash.slice(1);
+const online = new URLSearchParams(location.search).has('online');
 let active;
 
 function disconnect(session, message) {
-  if (active !== session) return;
+  if (!session || active !== session) return;
   active = null;
   session.stream?.getTracks().forEach((track) => track.stop());
   session.socket?.close();
   session.context?.close().catch(() => {});
+  session.abort?.abort();
+  session.closePeer?.();
   start.disabled = false;
   start.hidden = false;
   stop.hidden = true;
   status.textContent = message;
+}
+
+function markConnected(stream, session) {
+  for (const track of stream.getAudioTracks()) {
+    track.addEventListener('ended', () => disconnect(session, 'Điện thoại đã ngừng cấp tín hiệu micro.'));
+  }
+  status.textContent = 'Micro đang bật. Bạn có thể bắt đầu hát.';
+  start.hidden = true;
+  stop.hidden = false;
+}
+
+async function connectOnline(session) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  if (active !== session) {
+    stream.getTracks().forEach((track) => track.stop());
+    return;
+  }
+  session.stream = stream;
+  const { gatherMic, signalMic, watchMicPeer } = await import('./mic-online.js');
+  if (active !== session) return;
+  session.abort = new AbortController();
+  const { signal } = session.abort;
+  const { offer } = await signalMic('offer', { id: token }, { signal });
+  if (active !== session) return;
+  const peer = new RTCPeerConnection({ iceServers: [] });
+  session.closePeer = watchMicPeer(peer, () => markConnected(stream, session), (message) => disconnect(session, message));
+  for (const track of stream.getAudioTracks()) peer.addTrack(track, stream);
+  await peer.setRemoteDescription(offer);
+  const sdp = await gatherMic(peer, await peer.createAnswer(), signal);
+  await signalMic('answer', { id: token, sdp }, { signal });
 }
 
 start.addEventListener('click', async () => {
@@ -23,6 +58,10 @@ start.addEventListener('click', async () => {
   const session = {};
   active = session;
   try {
+    if (online) {
+      await connectOnline(session);
+      return;
+    }
     const context = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
     session.context = context;
     const ready = context.resume();
@@ -51,17 +90,12 @@ start.addEventListener('click', async () => {
       capture.port.onmessage = ({ data }) => {
         if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount < 4096) socket.send(data);
       };
-      for (const track of stream.getAudioTracks()) {
-        track.addEventListener('ended', () => disconnect(session, 'Điện thoại đã ngừng cấp tín hiệu micro.'));
-      }
-      status.textContent = 'Micro đang bật. Bạn có thể bắt đầu hát.';
-      start.hidden = true;
-      stop.hidden = false;
+      markConnected(stream, session);
     });
   } catch (error) {
     disconnect(session, error.name === 'NotAllowedError'
       ? 'Hãy cấp quyền micro cho trang này rồi thử lại.'
-      : 'Không mở được micro. Hãy kiểm tra trình duyệt và thiết bị.');
+      : online && error.name === 'Error' ? error.message : 'Không mở được micro. Hãy kiểm tra trình duyệt và thiết bị.');
   }
 });
 
@@ -73,7 +107,8 @@ window.addEventListener('pagehide', () => {
 if (!/^[a-zA-Z0-9_-]{24}$/.test(token)) {
   start.disabled = true;
   status.textContent = 'Hãy mở trang này bằng mã QR từ Kara Online trên máy tính.';
-} else if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
+} else if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia
+  || (online ? !window.RTCPeerConnection : !window.AudioWorkletNode)) {
   start.disabled = true;
   status.textContent = 'Trang micro cần HTTPS được điện thoại tin cậy và trình duyệt có hỗ trợ thu âm.';
 }

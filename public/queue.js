@@ -23,12 +23,16 @@ function readQueue(value) {
 export function setupQueue({ play, titleFor }) {
   const panel = document.querySelector('#queue-panel');
   const list = document.querySelector('#queue-list');
+  const queueBody = list.parentElement;
+  const inlineQueue = document.querySelector('#watch-queue');
+  const inlineTab = document.querySelector('[data-queue-count]');
   const template = document.querySelector('#queue-entry');
   const announcement = document.querySelector('#queue-announcement');
   const summary = document.querySelector('#queue-summary');
   const empty = document.querySelector('#queue-empty');
   const next = document.querySelector('#player-next');
   const triggers = document.querySelectorAll('[data-open-queue]');
+  const desktopAnnouncement = announcement.parentElement;
   let entries = [];
   let announcementTimer;
   try {
@@ -46,6 +50,8 @@ export function setupQueue({ play, titleFor }) {
       trigger.querySelector('.queue-count').textContent = count;
       trigger.setAttribute('aria-label', `Hàng chờ (${count} bài)`);
     }
+    inlineTab.querySelector('.queue-count').textContent = count;
+    inlineTab.setAttribute('aria-label', `Hàng chờ (${count} bài)`);
 
     const fragment = document.createDocumentFragment();
     for (const [index, entry] of entries.entries()) {
@@ -56,8 +62,9 @@ export function setupQueue({ play, titleFor }) {
       track.title = title;
       track.setAttribute('aria-label', `Hát ngay: ${title}`);
       track.addEventListener('click', () => {
-        panel.close();
+        if (panel.open) panel.close();
         play(entry);
+        if (inlineQueue.contains(queueBody)) inlineTab.focus({ preventScroll: true });
       });
       for (const button of row.querySelectorAll('[data-action]')) {
         const action = button.dataset.action;
@@ -68,7 +75,8 @@ export function setupQueue({ play, titleFor }) {
             entries.splice(index, 1);
             save();
             const newRow = list.children[Math.min(index, entries.length - 1)];
-            (newRow?.querySelector('[data-action="remove"]') ?? panel.querySelector('.close-button')).focus();
+            const fallback = panel.open ? panel.querySelector('.close-button') : inlineTab;
+            (newRow?.querySelector('[data-action="remove"]') ?? fallback).focus();
             return;
           }
           const destination = index + (action === 'up' ? -1 : 1);
@@ -115,6 +123,10 @@ export function setupQueue({ play, titleFor }) {
   render();
 
   return {
+    mount(player) {
+      (player ? inlineQueue : panel).append(queueBody);
+      (player ?? desktopAnnouncement).append(announcement);
+    },
     add({ id, title, channel }) {
       const name = titleFor({ title });
       if (entries.some((entry) => entry.id === id)) {

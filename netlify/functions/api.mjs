@@ -15,7 +15,7 @@ export default async (request) => {
   }
   const { pathname, searchParams } = new URL(request.url);
   if (pathname === '/api/config') {
-    return Response.json({ youtubeSearch: hasYouTubeKey, microphoneModes: [] }, { headers });
+    return Response.json({ youtubeSearch: hasYouTubeKey, microphoneModes: ['online'] }, { headers });
   }
   const { status, data } = await videoSearch(searchParams);
   return Response.json(data, { status, headers });

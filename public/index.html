@@ -67,19 +67,10 @@
     </header>
 
     <main>
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="hero-content">
-          <div class="hero-kicker"><svg class="icon"><use href="#icon-wave"/></svg>Karaoke trực tuyến</div>
-          <h1 id="hero-title">Bật nhạc.<br><span>Cất giọng.</span></h1>
-          <p>Tìm bản karaoke yêu thích trên YouTube<br class="hero-break"> và hát ngay trên trình duyệt.</p>
-          <button type="button" class="primary-button" data-play-first><svg class="icon"><use href="#icon-play"/></svg>Hát ngay</button>
-        </div>
-      </section>
-
       <section class="library" id="library" aria-labelledby="library-title">
         <div class="library-header">
           <div>
-            <h2 id="library-title" tabindex="-1">Gợi ý cho bạn</h2>
+            <h1 id="library-title" tabindex="-1">Gợi ý cho bạn</h1>
             <p id="library-description">Chọn một video để bắt đầu hát.</p>
           </div>
           <div class="filters" aria-label="Lọc video">
@@ -96,7 +87,7 @@
   </div>
   <p id="queue-announcement" class="queue-announcement" role="status"></p>
 
-  <dialog id="player" class="player" aria-labelledby="player-title">
+  <dialog id="player" class="player watch-player" aria-labelledby="player-title">
     <div class="player-header">
       <div>
         <h2 id="player-title"></h2>
@@ -104,15 +95,40 @@
       </div>
       <form method="dialog"><button class="close-button" aria-label="Đóng trình phát" autofocus><svg class="icon"><use href="#icon-close"/></svg></button></form>
     </div>
-    <div id="player-frame" class="player-frame"></div>
-    <p id="player-status" class="player-status" role="status" hidden></p>
-    <div class="player-footer">
-      <div class="player-actions">
-        <button type="button" class="link-button mic-trigger" data-open-mic><svg class="icon"><use href="#icon-mic"/></svg>Micro</button>
-        <button type="button" class="link-button queue-trigger" data-open-queue aria-haspopup="dialog"><svg class="icon"><use href="#icon-queue"/></svg><span>Hàng chờ</span><span class="queue-count" aria-hidden="true">0</span></button>
-        <button id="player-next" type="button" class="link-button" hidden><svg class="icon"><use href="#icon-next"/></svg>Bài tiếp theo</button>
+    <div class="watch-layout">
+      <div class="watch-stage">
+        <div id="player-frame" class="player-frame"></div>
+        <p id="player-status" class="player-status" role="status" hidden></p>
+        <div class="player-footer">
+          <div class="player-actions">
+            <button type="button" class="link-button mic-trigger" data-open-mic><svg class="icon"><use href="#icon-mic"/></svg>Micro</button>
+            <button id="player-next" type="button" class="link-button" hidden><svg class="icon"><use href="#icon-next"/></svg>Bài tiếp theo</button>
+          </div>
+          <a id="player-link" target="_blank" rel="noopener">Mở trên YouTube <svg class="icon"><use href="#icon-external"/></svg></a>
+        </div>
       </div>
-      <a id="player-link" target="_blank" rel="noopener">Mở trên YouTube <svg class="icon"><use href="#icon-external"/></svg></a>
+      <aside class="watch-sidebar" aria-label="Chọn bài trong lúc phát">
+        <div class="watch-switch" role="group" aria-label="Chọn bảng bên">
+          <button type="button" class="watch-view" aria-controls="watch-search" aria-pressed="true">
+            <svg class="icon"><use href="#icon-search"/></svg>Tìm bài
+          </button>
+          <button type="button" class="watch-view" aria-controls="watch-queue" aria-pressed="false" data-queue-count>
+            <svg class="icon"><use href="#icon-queue"/></svg>Hàng chờ<span class="queue-count" aria-hidden="true">0</span>
+          </button>
+        </div>
+        <section id="watch-search" class="watch-panel" aria-label="Tìm bài">
+          <form id="watch-form" class="search" role="search">
+            <input id="watch-input" type="search" name="q" maxlength="160" aria-label="Tìm tên bài hoặc ca sĩ" placeholder="Tên bài hoặc ca sĩ…" required>
+            <button type="submit" class="search-submit">Tìm</button>
+          </form>
+          <div class="watch-scroll">
+            <p id="watch-status" class="status" role="status" hidden></p>
+            <div id="watch-results" class="watch-results"></div>
+            <button id="watch-more" type="button" class="link-button load-more" hidden>Xem thêm video</button>
+          </div>
+        </section>
+        <section id="watch-queue" class="watch-panel watch-scroll" aria-label="Hàng chờ" hidden></section>
+      </aside>
     </div>
   </dialog>
 
@@ -141,6 +157,7 @@
     <div class="mic-body">
       <fieldset id="mic-modes" class="mic-modes">
         <legend>Kết nối qua</legend>
+        <label hidden><input type="radio" name="mic-mode" value="online"> Quét mã QR</label>
         <label><input type="radio" name="mic-mode" value="usb" checked> Cáp USB</label>
         <label><input type="radio" name="mic-mode" value="wifi"> Wi-Fi</label>
       </fieldset>
@@ -160,6 +177,7 @@
         <label for="mic-signal">Tín hiệu</label>
         <meter id="mic-signal" min="0" max="1" value="0"></meter>
       </div>
+      <audio id="mic-online-audio" autoplay playsinline controls hidden aria-label="Phát tiếng micro"></audio>
       <div class="mic-actions">
         <button id="mic-start" type="button" class="primary-button">Tạo mã ghép nối</button>
         <button id="mic-stop" type="button" class="link-button" hidden>Ngắt kết nối</button>

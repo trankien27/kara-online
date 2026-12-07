@@ -14,6 +14,12 @@ const playerFrame = document.querySelector('#player-frame');
 const playerTitle = document.querySelector('#player-title');
 const playerStatus = document.querySelector('#player-status');
 const playerNext = document.querySelector('#player-next');
+const watchForm = document.querySelector('#watch-form');
+const watchInput = document.querySelector('#watch-input');
+const watchResults = document.querySelector('#watch-results');
+const watchStatus = document.querySelector('#watch-status');
+const watchMore = document.querySelector('#watch-more');
+const watchViews = document.querySelectorAll('.watch-view');
 const categoryButtons = [...document.querySelectorAll('[data-category]')];
 const searchNav = document.querySelector('.nav-item[data-focus-search]');
 
@@ -34,10 +40,11 @@ const config = fetch('/api/config')
   .catch(() => ({ youtubeSearch: false }));
 
 let activeRequest;
-let firstVideo = catalog[0];
 let nextPageToken = '';
 let youtubeApi;
 let playback;
+let libraryVideos = catalog;
+let watchRequest;
 
 function setStatus(message = '') {
   status.hidden = !message;
@@ -57,13 +64,15 @@ function decodeTitle(text) {
   });
 }
 
-function renderCards(items, append) {
-  if (!append) grid.replaceChildren();
-  const displayed = new Set([...grid.children].map((button) => button.dataset.videoId));
+function renderCards(items, append, target = grid) {
+  if (!append) target.replaceChildren();
+  const displayed = new Set([...target.children].map((card) => card.dataset.videoId));
+  const added = [];
   const fragment = document.createDocumentFragment();
   for (const video of items) {
     if (displayed.has(video.id)) continue;
     displayed.add(video.id);
+    added.push(video);
     const card = template.content.firstElementChild.cloneNode(true);
     card.dataset.videoId = video.id;
     const title = decodeTitle(video.title);
@@ -76,7 +85,12 @@ function renderCards(items, append) {
     const thumbnail = card.querySelector('img');
     thumbnail.addEventListener('error', () => { thumbnail.hidden = true; }, { once: true });
     thumbnail.src = video.thumbnail || thumbnailFor(video.id);
-    play.addEventListener('click', () => openPlayer(video));
+    play.addEventListener('click', () => {
+      openPlayer(video);
+      if (target === watchResults && matchMedia('(max-width: 740px)').matches) {
+        playerFrame.scrollIntoView({ block: 'nearest' });
+      }
+    });
     const add = card.querySelector('.card-add');
     add.setAttribute('aria-label', `Thêm vào hàng chờ: ${title}`);
     add.addEventListener('click', () => queue.add(video));
@@ -84,8 +98,29 @@ function renderCards(items, append) {
   }
 
   const firstNewCard = fragment.querySelector('.video-play');
-  grid.append(fragment);
+  target.append(fragment);
+  if (target === grid) libraryVideos = append ? [...libraryVideos, ...added] : added;
   return firstNewCard;
+}
+
+async function findVideos({ category = '', search = '', token = '', signal, youtubeSearch }) {
+  if (!youtubeSearch) {
+    const words = normalize(search).split(/\s+/).filter((word) => word && word !== 'karaoke');
+    const items = catalog.filter((video) => {
+      const text = normalize([video.title, video.channel, ...video.tags].join(' '));
+      return (!category || video.tags.includes(category)) && words.every((word) => text.includes(word));
+    });
+    return { items, nextPageToken: '' };
+  }
+
+  const query = search
+    ? (/karaoke/i.test(search) ? search : `karaoke ${search}`).slice(0, 160)
+    : categoryQueries[category];
+  const params = new URLSearchParams({ q: query, pageToken: token });
+  const response = await fetch(`/api/videos?${params}`, { signal });
+  const data = await response.json();
+  if (!response.ok) return { error: data.error || 'Không tải được video. Hãy thử lại.' };
+  return data;
 }
 
 async function showVideos({ category = '', search = '', append = false, move = false } = {}) {
@@ -118,40 +153,23 @@ async function showVideos({ category = '', search = '', append = false, move = f
   description.textContent = youtubeSearch ? 'Video karaoke từ YouTube' : sampleDescription;
 
   try {
-    let items;
+    const result = await findVideos({ category, search, token, signal: controller.signal, youtubeSearch });
+    if (controller.signal.aborted) return;
     nextPageToken = '';
-    if (youtubeSearch) {
-      const query = search
-        ? (/karaoke/i.test(search) ? search : `karaoke ${search}`).slice(0, 160)
-        : categoryQueries[category];
-      const params = new URLSearchParams({ q: query, pageToken: token });
-      const response = await fetch(`/api/videos?${params}`, { signal: controller.signal });
-      const data = await response.json();
-      if (controller.signal.aborted) return;
-      if (!response.ok) {
-        setStatus(data.error || 'Không tải được video. Hãy thử lại.');
-        if (!category && !search && !append) {
-          description.textContent = 'Danh sách mẫu';
-          renderCards(catalog, false);
-        }
-        if (append) enableNextPage(token, category, search);
-        return;
+    if (result.error) {
+      setStatus(result.error);
+      if (!category && !search && !append) {
+        description.textContent = 'Danh sách mẫu';
+        renderCards(catalog, false);
       }
-      items = data.items;
-      nextPageToken = data.nextPageToken;
-    } else {
-      const words = normalize(search).split(/\s+/).filter((word) => word && word !== 'karaoke');
-      items = catalog.filter((video) => {
-        const text = normalize([video.title, video.channel, ...video.tags].join(' '));
-        return (!category || video.tags.includes(category)) && words.every((word) => text.includes(word));
-      });
+      if (append) enableNextPage(token, category, search);
+      return;
     }
-
+    const { items, nextPageToken: more } = result;
     const firstNewCard = renderCards(items, append);
-    if (!category && !search && !append && items.length) firstVideo = items[0];
     setStatus(items.length ? '' : 'Không tìm thấy video phù hợp. Hãy thử từ khóa khác.');
-    enableNextPage(nextPageToken, category, search);
-    if (append) (firstNewCard ?? (nextPageToken ? loadMore : libraryTitle)).focus();
+    enableNextPage(more, category, search);
+    if (append) (firstNewCard ?? (more ? loadMore : libraryTitle)).focus();
   } catch {
     if (controller.signal.aborted) return;
     setStatus('Không tải được video. Hãy thử lại.');
@@ -170,6 +188,53 @@ function enableNextPage(token, category, search) {
   loadMore.hidden = !token;
   loadMore.onclick = () => showVideos({ category, search, append: true });
 }
+
+function setWatchStatus(message = '') {
+  watchStatus.textContent = message;
+  watchStatus.hidden = !message;
+}
+
+function selectWatchView(selected) {
+  for (const view of watchViews) {
+    view.setAttribute('aria-pressed', String(view === selected));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== selected;
+  }
+}
+
+async function searchWatch(search, token = '') {
+  watchRequest?.abort();
+  const controller = new AbortController();
+  watchRequest = controller;
+  watchMore.hidden = true;
+  if (!token) watchResults.replaceChildren();
+  setWatchStatus('Đang tìm video…');
+  try {
+    const { youtubeSearch } = await config;
+    const result = await findVideos({ search, token, signal: controller.signal, youtubeSearch });
+    if (controller.signal.aborted) return;
+    if (result.error) {
+      setWatchStatus(result.error);
+      watchMore.hidden = !token;
+      return;
+    }
+    const first = renderCards(result.items, Boolean(token), watchResults);
+    setWatchStatus(result.items.length ? '' : 'Không tìm thấy bài phù hợp.');
+    watchMore.hidden = !result.nextPageToken;
+    watchMore.onclick = () => searchWatch(search, result.nextPageToken);
+    if (token) (first ?? (watchMore.hidden ? watchInput : watchMore)).focus();
+  } catch {
+    if (controller.signal.aborted) return;
+    setWatchStatus('Không tải được video. Hãy thử lại.');
+    watchMore.hidden = !token;
+  }
+}
+
+for (const view of watchViews) view.addEventListener('click', () => selectWatchView(view));
+watchForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const search = watchInput.value.trim();
+  if (search) searchWatch(search);
+});
 
 function youtubeId(input) {
   try {
@@ -275,14 +340,25 @@ function openPlayer(video) {
   iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
   iframe.allowFullscreen = true;
   playerFrame.replaceChildren(iframe);
-  if (!player.open) player.showModal();
+  if (!player.open) {
+    queue.mount(player);
+    watchForm.reset();
+    selectWatchView(watchViews[0]);
+    setWatchStatus();
+    watchMore.hidden = true;
+    renderCards(libraryVideos.length ? libraryVideos : catalog, false, watchResults);
+    player.showModal();
+  }
   if (restoreFocus && playerNext.hidden) player.querySelector('.close-button').focus();
   playback = { iframe };
   attachPlayer(playback);
 }
 
 player.addEventListener('close', () => {
-  if (!player.open) clearPlayback();
+  if (player.open) return;
+  watchRequest?.abort();
+  queue.mount(null);
+  clearPlayback();
 });
 player.addEventListener('click', (event) => {
   if (event.target !== player) return;
@@ -320,7 +396,5 @@ for (const button of categoryButtons) {
     showVideos({ category: button.dataset.category, move: true });
   });
 }
-document.querySelector('[data-play-first]').addEventListener('click', () => openPlayer(firstVideo));
-
 const queue = setupQueue({ play: openPlayer, titleFor: (video) => decodeTitle(video.title) });
 showVideos();

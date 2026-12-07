@@ -11,8 +11,8 @@ const assets = new Map([
   ['/catalog.js', ['catalog.js', 'text/javascript; charset=utf-8']],
   ['/queue.js', ['queue.js', 'text/javascript; charset=utf-8']],
   ['/mic-desktop.js', ['mic-desktop.js', 'text/javascript; charset=utf-8']],
+  ['/mic-online.js', ['mic-online.js', 'text/javascript; charset=utf-8']],
   ['/mic-audio.js', ['mic-audio.js', 'text/javascript; charset=utf-8']],
-  ['/assets/karaoke-stage.png', ['assets/karaoke-stage.png', 'image/png']],
 ]);
 
 function json(response, status, payload) {
@@ -51,7 +51,7 @@ const server = createServer(async (request, response) => {
     const body = await readFile(new URL(`./public/${filename}`, import.meta.url));
     response.writeHead(200, {
       'Content-Type': type,
-      'Cache-Control': pathname.startsWith('/assets/') ? 'public, max-age=86400' : 'no-cache',
+      'Cache-Control': 'no-cache',
     });
     response.end(body);
   } catch (error) {

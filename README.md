@@ -24,7 +24,9 @@ Máy chủ giữ khóa và gọi [YouTube Data API](https://developers.google.co
 
 Kết nối repo GitHub và chọn nhánh `main` làm nhánh production. [netlify.toml](netlify.toml) xuất bản thư mục `public` và triển khai API tìm kiếm dưới dạng Netlify Function.
 
-Thêm biến `YOUTUBE_API_KEY` trong **Project configuration → Environment variables** trên Netlify, chọn phạm vi **Functions** nếu có, rồi chạy lại deploy. Khi chưa có biến này, bản web dùng danh sách mẫu. Micro qua USB hoặc Wi-Fi dùng bản máy chủ chạy trên PC theo hướng dẫn bên dưới.
+Thêm biến `YOUTUBE_API_KEY` trong **Project configuration → Environment variables** trên Netlify, chọn phạm vi **Functions** nếu có, rồi chạy lại deploy. Khi chưa có biến này, bản web dùng danh sách mẫu.
+
+Trên bản Netlify, mở **Micro điện thoại** để trang tự tạo mã QR. Quét bằng điện thoại cùng mạng, bấm **Bật micro** và cấp quyền. Netlify hỗ trợ ghép nối, còn WebRTC chuyển âm thanh trực tiếp giữa hai trình duyệt. Các chế độ USB và Wi-Fi dùng máy chủ trên PC được mô tả bên dưới.
 
 ## Micro điện thoại
 
