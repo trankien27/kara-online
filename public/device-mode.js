@@ -41,6 +41,11 @@ for (const trigger of document.querySelectorAll('[data-open-device-mode]')) {
 panel.addEventListener('cancel', (event) => {
   if (!current) event.preventDefault();
 });
+panel.addEventListener('close', () => {
+  if (current !== 'tv' || document.querySelector('dialog[open]')) return;
+  const target = document.querySelector('#videos .video-play') ?? document.querySelector('.nav-item[data-category=""]');
+  target?.focus({ preventScroll: true });
+});
 toggle.addEventListener('click', () => setTvSidebar(!player.classList.contains('tv-sidebar-open')));
 player.addEventListener('close', () => {
   if (!player.open) setTvSidebar(false);

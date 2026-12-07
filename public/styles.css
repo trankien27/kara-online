@@ -174,9 +174,11 @@ main { max-width: 1530px; margin: 0 auto; padding: 27px clamp(20px, 3.25vw, 56px
 .device-options button { display: grid; gap: 5px; min-height: 58px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 8px; text-align: left; background: #201a2b; }
 .device-options button:hover, .device-options button[aria-pressed="true"] { border-color: #8964bd; background: #302345; }
 .device-options button span { color: var(--muted); font-size: 12px; }
-.tv-watch-toggle { display: none; }
+.tv-watch-toggle, .tv-playback { display: none; }
+:root[data-device-mode="tv"] :is(button, a[href], input):focus { outline: 3px solid #f2e4ff; outline-offset: 2px; }
+:root[data-device-mode="tv"] .watch-scroll { padding: 4px; }
 :root[data-device-mode="tv"] .watch-player { width: min(1560px, calc(100% - 20px)); }
-:root[data-device-mode="tv"] .tv-watch-toggle { display: inline-flex; }
+:root[data-device-mode="tv"] :is(.tv-watch-toggle, .tv-playback) { display: inline-flex; }
 :root[data-device-mode="tv"] .watch-player:not(.tv-sidebar-open) .watch-layout { grid-template-columns: minmax(0, 1fr); }
 :root[data-device-mode="tv"] .watch-player:not(.tv-sidebar-open) .watch-sidebar { display: none; }
 :root[data-device-mode="tv"] .watch-player:not(.tv-sidebar-open) iframe { max-height: max(200px, calc(100dvh - 146px)); }

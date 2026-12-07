@@ -15,6 +15,8 @@ Mở [http://localhost:3000](http://localhost:3000). Khi chưa có khóa API, tr
 
 Lần đầu mở trang, chọn **TV**, **Máy tính** hoặc **Điện thoại**. Lựa chọn được lưu theo trình duyệt và có thể đổi trong **Cài đặt**. Chế độ TV ưu tiên video, còn bảng tìm bài và hàng chờ có thể mở từ trình phát.
 
+Trong chế độ TV, dùng bốn phím mũi tên để chuyển mục, **OK** để chọn và **Quay lại** để đóng bảng đang mở. Trình phát có nút **Phát / Tạm dừng** riêng. Các nút remote hoạt động khi trình duyệt TV chuyển phím đó cho trang web.
+
 Chạy `npm test` để kiểm tra việc hết hạn, gửi lại và đóng phiên micro, cùng chính sách bộ nhớ đệm cho tìm kiếm trên Netlify. Bộ kiểm thử dùng phản hồi mô phỏng nên không cần khóa API hay thiết bị thật.
 
 ## Bật tìm kiếm trên YouTube

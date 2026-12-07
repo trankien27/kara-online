@@ -9,6 +9,7 @@ const assets = new Map([
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/device-mode.js', ['device-mode.js', 'text/javascript; charset=utf-8']],
+  ['/tv-remote.js', ['tv-remote.js', 'text/javascript; charset=utf-8']],
   ['/catalog.js', ['catalog.js', 'text/javascript; charset=utf-8']],
   ['/queue.js', ['queue.js', 'text/javascript; charset=utf-8']],
   ['/mic-desktop.js', ['mic-desktop.js', 'text/javascript; charset=utf-8']],

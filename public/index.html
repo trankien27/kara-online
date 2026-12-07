@@ -13,6 +13,7 @@
   <script type="module" src="/app.js"></script>
   <script type="module" src="/mic-desktop.js"></script>
   <script type="module" src="/device-mode.js"></script>
+  <script type="module" src="/tv-remote.js"></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -103,6 +104,7 @@
         <p id="player-status" class="player-status" role="status" hidden></p>
         <div class="player-footer">
           <div class="player-actions">
+            <button id="tv-playback" type="button" class="link-button tv-playback" disabled>Phát</button>
             <button type="button" class="link-button tv-watch-toggle" aria-expanded="false" aria-controls="watch-sidebar">Tìm bài và hàng chờ</button>
             <button type="button" class="link-button mic-trigger" data-open-mic><svg class="icon"><use href="#icon-mic"/></svg>Micro</button>
             <button id="player-next" type="button" class="link-button" hidden><svg class="icon"><use href="#icon-next"/></svg>Bài tiếp theo</button>

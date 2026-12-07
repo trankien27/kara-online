@@ -14,6 +14,7 @@ const playerFrame = document.querySelector('#player-frame');
 const playerTitle = document.querySelector('#player-title');
 const playerStatus = document.querySelector('#player-status');
 const playerNext = document.querySelector('#player-next');
+const tvPlayback = document.querySelector('#tv-playback');
 const watchForm = document.querySelector('#watch-form');
 const watchInput = document.querySelector('#watch-input');
 const watchResults = document.querySelector('#watch-results');
@@ -255,6 +256,18 @@ function setPlayerStatus(message = '') {
   playerStatus.hidden = !message;
 }
 
+function setTvPlayback(playing, available = true) {
+  tvPlayback.disabled = !available;
+  tvPlayback.textContent = playing ? 'Tạm dừng' : 'Phát';
+}
+
+tvPlayback.addEventListener('click', () => {
+  const controller = playback?.controller;
+  if (!controller || tvPlayback.disabled) return;
+  if (controller.getPlayerState() === window.YT.PlayerState.PLAYING) controller.pauseVideo();
+  else controller.playVideo();
+});
+
 function loadYouTubeAPI() {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (!youtubeApi) {
@@ -289,22 +302,31 @@ function attachPlayer(session) {
       events: {
         onReady({ target }) {
           if (playback === session && player.open) {
-            session.started ||= target.getPlayerState() === api.PlayerState.PLAYING;
+            const playing = target.getPlayerState() === api.PlayerState.PLAYING;
+            session.started ||= playing;
+            setTvPlayback(playing);
           }
         },
         onStateChange({ data }) {
           if (playback !== session || !player.open) return;
           if (data === api.PlayerState.PLAYING) {
             session.started = true;
+            setTvPlayback(true);
             setPlayerStatus();
           }
+          if (data === api.PlayerState.PAUSED) setTvPlayback(false);
           if (data === api.PlayerState.ENDED && session.started) {
+            setTvPlayback(false);
             session.started = false;
             queue.playNext();
           }
         },
         onAutoplayBlocked() {
-          if (playback === session && player.open) setPlayerStatus('Bấm nút phát trong video để bắt đầu.');
+          if (playback === session && player.open) {
+            setPlayerStatus(document.documentElement.dataset.deviceMode === 'tv'
+              ? 'Chọn Phát để bắt đầu.'
+              : 'Bấm nút phát trong video để bắt đầu.');
+          }
         },
         onError() {
           if (playback === session && player.open) setPlayerStatus('Video này chưa phát được. Bạn có thể chuyển bài hoặc mở trên YouTube.');
@@ -319,6 +341,7 @@ function attachPlayer(session) {
 function clearPlayback() {
   playback?.controller?.destroy();
   playback = undefined;
+  setTvPlayback(false, false);
   playerFrame.replaceChildren();
 }
 
@@ -339,6 +362,7 @@ function openPlayer(video) {
   iframe.referrerPolicy = 'strict-origin-when-cross-origin';
   iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
   iframe.allowFullscreen = true;
+  if (document.documentElement.dataset.deviceMode === 'tv') iframe.tabIndex = -1;
   playerFrame.replaceChildren(iframe);
   if (!player.open) {
     queue.mount(player);
