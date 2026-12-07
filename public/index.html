@@ -26,6 +26,11 @@
     <symbol id="icon-link" viewBox="0 0 24 24"><path d="M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 0 0-5.7-5.7L12 6m2 5a4 4 0 0 0-6-.5l-4 4a4 4 0 0 0 5.7 5.7L12 18"/></symbol>
     <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="icon-external" viewBox="0 0 24 24"><path d="M13 5h6v6m0-6-9 9m7-1v6H5V7h6"/></symbol>
+    <symbol id="icon-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h11M4 18h11m3-5 4 3-4 3z"/></symbol>
+    <symbol id="icon-add" viewBox="0 0 24 24"><path d="M12 5v14m-7-7h14"/></symbol>
+    <symbol id="icon-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+    <symbol id="icon-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
+    <symbol id="icon-next" viewBox="0 0 24 24"><path d="m5 5 11 7-11 7zm14 0v14"/></symbol>
   </svg>
 
   <aside class="sidebar" aria-label="Điều hướng">
@@ -57,6 +62,7 @@
         <button type="submit" class="search-submit" aria-label="Tìm kiếm">Tìm kiếm</button>
       </form>
       <button type="button" class="link-button mic-trigger" data-open-mic aria-label="Micro điện thoại"><svg class="icon"><use href="#icon-mic"/></svg><span>Micro điện thoại</span></button>
+      <button type="button" class="link-button queue-trigger" data-open-queue aria-haspopup="dialog"><svg class="icon"><use href="#icon-queue"/></svg><span class="queue-label">Hàng chờ</span><span class="queue-count" aria-hidden="true">0</span></button>
       <button type="button" class="link-button" data-focus-search><svg class="icon"><use href="#icon-link"/></svg><span>Phát từ link</span></button>
     </header>
 
@@ -88,6 +94,7 @@
       </section>
     </main>
   </div>
+  <p id="queue-announcement" class="queue-announcement" role="status"></p>
 
   <dialog id="player" class="player" aria-labelledby="player-title">
     <div class="player-header">
@@ -98,9 +105,28 @@
       <form method="dialog"><button class="close-button" aria-label="Đóng trình phát" autofocus><svg class="icon"><use href="#icon-close"/></svg></button></form>
     </div>
     <div id="player-frame" class="player-frame"></div>
+    <p id="player-status" class="player-status" role="status" hidden></p>
     <div class="player-footer">
-      <button type="button" class="link-button mic-trigger" data-open-mic><svg class="icon"><use href="#icon-mic"/></svg>Micro</button>
+      <div class="player-actions">
+        <button type="button" class="link-button mic-trigger" data-open-mic><svg class="icon"><use href="#icon-mic"/></svg>Micro</button>
+        <button type="button" class="link-button queue-trigger" data-open-queue aria-haspopup="dialog"><svg class="icon"><use href="#icon-queue"/></svg><span>Hàng chờ</span><span class="queue-count" aria-hidden="true">0</span></button>
+        <button id="player-next" type="button" class="link-button" hidden><svg class="icon"><use href="#icon-next"/></svg>Bài tiếp theo</button>
+      </div>
       <a id="player-link" target="_blank" rel="noopener">Mở trên YouTube <svg class="icon"><use href="#icon-external"/></svg></a>
+    </div>
+  </dialog>
+
+  <dialog id="queue-panel" class="player queue-panel" aria-labelledby="queue-title">
+    <div class="player-header">
+      <div>
+        <h2 id="queue-title">Hàng chờ</h2>
+        <p id="queue-summary" role="status"></p>
+      </div>
+      <form method="dialog"><button class="close-button" aria-label="Đóng hàng chờ" autofocus><svg class="icon"><use href="#icon-close"/></svg></button></form>
+    </div>
+    <div class="queue-body">
+      <p id="queue-empty">Chọn dấu + trên video để thêm bài vào hàng chờ.</p>
+      <ol id="queue-list" class="queue-list"></ol>
     </div>
   </dialog>
 
@@ -142,17 +168,34 @@
   </dialog>
 
   <template id="video-card">
-    <button type="button" class="video-card">
-      <span class="thumbnail">
-        <img alt="" width="320" height="180" loading="lazy" decoding="async">
-        <svg class="icon image-fallback"><use href="#icon-mic"/></svg>
-        <span class="card-play"><svg class="icon"><use href="#icon-play"/></svg></span>
-      </span>
-      <span class="video-info">
-        <span class="video-title"></span>
-        <span class="video-channel"></span>
-      </span>
-    </button>
+    <article class="video-card">
+      <button type="button" class="video-play">
+        <span class="thumbnail">
+          <img alt="" width="320" height="180" loading="lazy" decoding="async">
+          <svg class="icon image-fallback"><use href="#icon-mic"/></svg>
+          <span class="card-play"><svg class="icon"><use href="#icon-play"/></svg></span>
+        </span>
+        <span class="video-info">
+          <span class="video-title"></span>
+          <span class="video-channel"></span>
+        </span>
+      </button>
+      <button type="button" class="card-add" title="Thêm vào hàng chờ"><svg class="icon"><use href="#icon-add"/></svg></button>
+    </article>
+  </template>
+
+  <template id="queue-entry">
+    <li class="queue-entry">
+      <button type="button" class="queue-track">
+        <svg class="icon"><use href="#icon-play"/></svg>
+        <span></span>
+      </button>
+      <div class="queue-actions">
+        <button type="button" class="close-button" data-action="up" title="Đưa lên"><svg class="icon"><use href="#icon-up"/></svg></button>
+        <button type="button" class="close-button" data-action="down" title="Đưa xuống"><svg class="icon"><use href="#icon-down"/></svg></button>
+        <button type="button" class="close-button" data-action="remove" title="Xóa khỏi hàng chờ"><svg class="icon"><use href="#icon-close"/></svg></button>
+      </div>
+    </li>
   </template>
 </body>
 </html>

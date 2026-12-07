@@ -1,4 +1,5 @@
 import { catalog, thumbnailFor, videoIdPattern } from './catalog.js';
+import { setupQueue } from './queue.js';
 
 const searchForm = document.querySelector('#search-form');
 const searchInput = document.querySelector('#search-input');
@@ -10,6 +11,9 @@ const template = document.querySelector('#video-card');
 const loadMore = document.querySelector('#load-more');
 const player = document.querySelector('#player');
 const playerFrame = document.querySelector('#player-frame');
+const playerTitle = document.querySelector('#player-title');
+const playerStatus = document.querySelector('#player-status');
+const playerNext = document.querySelector('#player-next');
 const categoryButtons = [...document.querySelectorAll('[data-category]')];
 const searchNav = document.querySelector('.nav-item[data-focus-search]');
 
@@ -32,6 +36,8 @@ const config = fetch('/api/config')
 let activeRequest;
 let firstVideo = catalog[0];
 let nextPageToken = '';
+let youtubeApi;
+let playback;
 
 function setStatus(message = '') {
   status.hidden = !message;
@@ -58,21 +64,26 @@ function renderCards(items, append) {
   for (const video of items) {
     if (displayed.has(video.id)) continue;
     displayed.add(video.id);
-    const button = template.content.firstElementChild.cloneNode(true);
-    button.dataset.videoId = video.id;
+    const card = template.content.firstElementChild.cloneNode(true);
+    card.dataset.videoId = video.id;
     const title = decodeTitle(video.title);
     const channel = decodeTitle(video.channel);
-    button.querySelector('.video-title').textContent = title;
-    button.querySelector('.video-channel').textContent = channel;
-    button.title = title;
-    const thumbnail = button.querySelector('img');
+    card.querySelector('.video-title').textContent = title;
+    card.querySelector('.video-channel').textContent = channel;
+    const play = card.querySelector('.video-play');
+    play.title = title;
+    play.setAttribute('aria-label', `Hát ngay: ${title}`);
+    const thumbnail = card.querySelector('img');
     thumbnail.addEventListener('error', () => { thumbnail.hidden = true; }, { once: true });
     thumbnail.src = video.thumbnail || thumbnailFor(video.id);
-    button.addEventListener('click', () => openPlayer(video));
-    fragment.append(button);
+    play.addEventListener('click', () => openPlayer(video));
+    const add = card.querySelector('.card-add');
+    add.setAttribute('aria-label', `Thêm vào hàng chờ: ${title}`);
+    add.addEventListener('click', () => queue.add(video));
+    fragment.append(card);
   }
 
-  const firstNewCard = fragment.firstElementChild;
+  const firstNewCard = fragment.querySelector('.video-play');
   grid.append(fragment);
   return firstNewCard;
 }
@@ -174,24 +185,104 @@ function youtubeId(input) {
   return '';
 }
 
+function setPlayerStatus(message = '') {
+  playerStatus.textContent = message;
+  playerStatus.hidden = !message;
+}
+
+function loadYouTubeAPI() {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (!youtubeApi) {
+    youtubeApi = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      const fail = () => {
+        clearTimeout(timeout);
+        script.remove();
+        reject(new Error('Không tải được YouTube IFrame API.'));
+      };
+      const timeout = setTimeout(fail, 10_000);
+      window.onYouTubeIframeAPIReady = () => {
+        clearTimeout(timeout);
+        resolve(window.YT);
+      };
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.async = true;
+      script.onerror = fail;
+      document.head.append(script);
+    }).catch((error) => {
+      youtubeApi = undefined;
+      throw error;
+    });
+  }
+  return youtubeApi;
+}
+
+function attachPlayer(session) {
+  loadYouTubeAPI().then((api) => {
+    if (playback !== session || !player.open) return;
+    session.controller = new api.Player(session.iframe, {
+      events: {
+        onReady({ target }) {
+          if (playback === session && player.open) {
+            session.started ||= target.getPlayerState() === api.PlayerState.PLAYING;
+          }
+        },
+        onStateChange({ data }) {
+          if (playback !== session || !player.open) return;
+          if (data === api.PlayerState.PLAYING) {
+            session.started = true;
+            setPlayerStatus();
+          }
+          if (data === api.PlayerState.ENDED && session.started) {
+            session.started = false;
+            queue.playNext();
+          }
+        },
+        onAutoplayBlocked() {
+          if (playback === session && player.open) setPlayerStatus('Bấm nút phát trong video để bắt đầu.');
+        },
+        onError() {
+          if (playback === session && player.open) setPlayerStatus('Video này chưa phát được. Bạn có thể chuyển bài hoặc mở trên YouTube.');
+        },
+      },
+    });
+  }).catch(() => {
+    if (playback === session && player.open) setPlayerStatus('Tự chuyển bài chưa khả dụng. Bạn vẫn có thể bấm Bài tiếp theo.');
+  });
+}
+
+function clearPlayback() {
+  playback?.controller?.destroy();
+  playback = undefined;
+  playerFrame.replaceChildren();
+}
+
 function openPlayer(video) {
+  const restoreFocus = document.activeElement === playerNext;
+  queue.remove(video.id);
+  setPlayerStatus();
   const title = decodeTitle(video.title);
-  document.querySelector('#player-title').textContent = title;
+  playerTitle.textContent = title;
   document.querySelector('#player-channel').textContent = decodeTitle(video.channel);
   document.querySelector('#player-link').href = `https://www.youtube.com/watch?v=${video.id}`;
 
+  clearPlayback();
   const iframe = document.createElement('iframe');
-  iframe.src = `https://www.youtube.com/embed/${video.id}?autoplay=1&playsinline=1&rel=0`;
+  const params = new URLSearchParams({ autoplay: '1', playsinline: '1', rel: '0', enablejsapi: '1', origin: location.origin });
+  iframe.src = `https://www.youtube.com/embed/${video.id}?${params}`;
   iframe.title = `Trình phát YouTube – ${title}`;
   iframe.referrerPolicy = 'strict-origin-when-cross-origin';
   iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
   iframe.allowFullscreen = true;
   playerFrame.replaceChildren(iframe);
-  player.showModal();
+  if (!player.open) player.showModal();
+  if (restoreFocus && playerNext.hidden) player.querySelector('.close-button').focus();
+  playback = { iframe };
+  attachPlayer(playback);
 }
 
 player.addEventListener('close', () => {
-  if (!player.open) playerFrame.replaceChildren();
+  if (!player.open) clearPlayback();
 });
 player.addEventListener('click', (event) => {
   if (event.target !== player) return;
@@ -231,4 +322,5 @@ for (const button of categoryButtons) {
 }
 document.querySelector('[data-play-first]').addEventListener('click', () => openPlayer(firstVideo));
 
+const queue = setupQueue({ play: openPlayer, titleFor: (video) => decodeTitle(video.title) });
 showVideos();

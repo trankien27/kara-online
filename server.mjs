@@ -10,6 +10,7 @@ const assets = new Map([
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/catalog.js', ['catalog.js', 'text/javascript; charset=utf-8']],
+  ['/queue.js', ['queue.js', 'text/javascript; charset=utf-8']],
   ['/mic-desktop.js', ['mic-desktop.js', 'text/javascript; charset=utf-8']],
   ['/mic-audio.js', ['mic-audio.js', 'text/javascript; charset=utf-8']],
   ['/assets/karaoke-stage.png', ['assets/karaoke-stage.png', 'image/png']],
