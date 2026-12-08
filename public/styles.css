@@ -153,6 +153,8 @@ main { max-width: 1530px; margin: 0 auto; padding: 27px clamp(20px, 3.25vw, 56px
 .mic-modes label:has(input:checked) { background: #322548; border-color: #654a90; }
 .mic-modes input, .mic-levels input { accent-color: var(--accent); }
 .mic-hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
+#mic-usb-picker { display: grid; gap: 5px; font-size: 13px; }
+#mic-usb-device { min-width: 0; width: 100%; font: inherit; color: inherit; background: #16131f; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
 .mic-panel p { overflow-wrap: anywhere; }
 .mic-pairing { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 16px; margin-bottom: 14px; }
 .mic-pairing img { width: clamp(104px, 31vw, 164px); height: auto; border-radius: 9px; }

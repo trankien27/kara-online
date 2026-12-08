@@ -36,9 +36,19 @@ Trên bản Netlify, mở **Micro điện thoại** để trang tự tạo mã Q
 
 ## Micro điện thoại
 
-Trên PC, mở **Micro điện thoại** trong Kara Online và chọn **Cáp USB** hoặc **Wi-Fi**. Tạo mã ghép nối, quét bằng điện thoại, sau đó bấm **Bật micro** và cấp quyền. Giọng hát phát qua loa PC trong lúc YouTube phát nhạc.
+### Cáp USB trực tiếp cho Android
 
-Trên cùng một trình phát có thể ghép tối đa **4 micro điện thoại**. Sau khi mic đầu tiên kết nối, chọn **Thêm micro** để tạo mã riêng cho điện thoại tiếp theo. Mỗi mic có âm lượng, đồng hồ tín hiệu và nút ngắt riêng. Cách thêm mic này cũng áp dụng cho ghép nối QR trên Netlify.
+1. Cài [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) trên PC. Thêm thư mục `platform-tools` vào `PATH` hoặc đặt `MIC_ADB_PATH` trong `.env` thành đường dẫn đến `adb.exe`, rồi khởi động lại Kara Online.
+2. Bật [Gỡ lỗi USB](https://developer.android.com/tools/adb#Enabling) trong Tùy chọn nhà phát triển trên Android. Mở khóa điện thoại, cắm cáp USB truyền được dữ liệu và xác nhận cho phép gỡ lỗi USB khi được hỏi.
+3. Mở [Kara Online trên PC](http://localhost:3000), chọn **Micro điện thoại → Cáp USB (Android)**. Danh sách tự cập nhật khi cắm hoặc rút cáp. Chọn điện thoại rồi bấm **Kết nối**.
+
+Kara Online mở trang micro trên Android và yêu cầu quyền thu âm nếu cần. Nếu trình duyệt chờ thao tác, bấm **Bật micro** trên điện thoại. Giữ trang đó mở khi hát. Kết nối này truyền âm thanh qua cáp bằng ADB và dùng bộ đệm USB nhỏ, không cần chia sẻ mạng, QR hay chứng chỉ cục bộ. Độ trễ thực tế phụ thuộc vào điện thoại, trình duyệt và thiết bị phát âm thanh.
+
+Trên cùng một trình phát có thể ghép tối đa **4 micro điện thoại**. Mỗi mic có âm lượng, đồng hồ tín hiệu và nút ngắt riêng.
+
+### Ghép nối bằng mã QR qua mạng
+
+Chọn **Chia sẻ mạng qua USB** hoặc **Wi-Fi**. Tạo mã ghép nối, quét bằng điện thoại, sau đó bấm **Bật micro** và cấp quyền. Sau khi mic đầu tiên kết nối, chọn **Thêm micro** để tạo mã riêng cho điện thoại tiếp theo. Cách thêm mic này cũng áp dụng trên Netlify.
 
 ### Chuẩn bị mạng
 

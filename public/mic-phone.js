@@ -3,6 +3,7 @@ const stop = document.querySelector('#phone-stop');
 const status = document.querySelector('#phone-status');
 const token = location.hash.slice(1);
 const online = new URLSearchParams(location.search).has('online');
+const usbDirect = !online && location.protocol === 'http:';
 let active;
 
 function disconnect(session, message) {
@@ -51,7 +52,7 @@ async function connectOnline(session) {
   await signalMic('answer', { id: token, sdp }, { signal });
 }
 
-start.addEventListener('click', async () => {
+async function connect({ automatic = false } = {}) {
   if (active) return;
   start.disabled = true;
   status.textContent = 'Đang bật micro…';
@@ -62,10 +63,10 @@ start.addEventListener('click', async () => {
       await connectOnline(session);
       return;
     }
-    const context = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
-    session.context = context;
-    const ready = context.resume();
-    ready.catch(() => {});
+    const createContext = () => new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
+    if (!automatic) session.context = createContext();
+    let ready = session.context?.resume();
+    ready?.catch(() => {});
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
@@ -74,13 +75,27 @@ start.addEventListener('click', async () => {
       return;
     }
     session.stream = stream;
+    if (automatic) {
+      session.context = createContext();
+      ready = session.context.resume();
+      if (session.context.state !== 'running') {
+        start.disabled = false;
+        status.textContent = 'Bấm bật micro nếu trình duyệt yêu cầu thao tác trên điện thoại.';
+      }
+    }
+    const context = session.context;
     await ready;
+    if (active !== session) return;
+    start.disabled = true;
     await context.audioWorklet.addModule('/mic-audio.js');
     if (active !== session) return;
 
-    const socket = new WebSocket(`wss://${location.host}/mic-socket/${token}`);
+    const protocol = usbDirect ? 'ws:' : 'wss:';
+    const socket = new WebSocket(`${protocol}//${location.host}/mic-socket/${token}`);
     session.socket = socket;
-    socket.addEventListener('close', () => disconnect(session, 'Đã mất kết nối. Hãy kiểm tra máy tính và mã QR.'));
+    socket.addEventListener('close', () => disconnect(session, usbDirect
+      ? 'Đã mất kết nối. Kiểm tra cáp USB và bấm Kết nối trên máy tính.'
+      : 'Đã mất kết nối. Hãy kiểm tra máy tính và mã QR.'));
     socket.addEventListener('open', () => {
       const source = context.createMediaStreamSource(stream);
       const capture = new AudioWorkletNode(context, 'mic-capture');
@@ -97,6 +112,11 @@ start.addEventListener('click', async () => {
       ? 'Hãy cấp quyền micro cho trang này rồi thử lại.'
       : online && error.name === 'Error' ? error.message : 'Không mở được micro. Hãy kiểm tra trình duyệt và thiết bị.');
   }
+}
+
+start.addEventListener('click', () => {
+  if (!active) connect();
+  else active.context?.resume().catch(() => {});
 });
 
 stop.addEventListener('click', () => disconnect(active, 'Micro đã tắt. Bạn có thể bật lại.'));
@@ -110,5 +130,7 @@ if (!/^[a-zA-Z0-9_-]{24}$/.test(token)) {
 } else if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia
   || (online ? !window.RTCPeerConnection : !window.AudioWorkletNode)) {
   start.disabled = true;
-  status.textContent = 'Trang micro cần HTTPS được điện thoại tin cậy và trình duyệt có hỗ trợ thu âm.';
+  status.textContent = 'Hãy mở trang micro trong trình duyệt có hỗ trợ thu âm, như Chrome.';
+} else if (usbDirect) {
+  connect({ automatic: true });
 }

@@ -1,15 +1,18 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { createServer } from 'node:https';
+import { createServer } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
 import { isIPv4 } from 'node:net';
 import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
+import { closeUsbPhone, forwardUsbPhone, listUsbPhones, openUsbPhone, usbDiscoveryError, usbPhonePort } from './usb-microphone.mjs';
 
 const securePort = Number(process.env.MIC_PORT || 3443);
 const waitingTime = 5 * 60 * 1000;
 const packetBytes = 1024;
 const modes = ['wifi', 'usb'];
 const rooms = new Map();
+const usbConnections = new Map();
 const websocket = new WebSocketServer({
   noServer: true,
   maxPayload: packetBytes,
@@ -48,9 +51,28 @@ function transmit(socket, message) {
 }
 
 function removeRoom(room) {
-  rooms.delete(room.id);
+  if (!rooms.delete(room.id)) return;
   room.desktop?.close(1000);
   room.phone?.close(1000);
+  if (room.usbTask) {
+    room.usbTask.finally(async () => {
+      if (room.usbForwarded) await closeUsbPhone(room.device).catch(() => {});
+      usbConnections.delete(room.device);
+    });
+  }
+}
+
+async function launchUsb(room) {
+  try {
+    await forwardUsbPhone(room.device, room.localPort);
+    room.usbForwarded = true;
+    if (!rooms.has(room.id)) return;
+    await openUsbPhone(room.device, room.link);
+    transmit(room.desktop, { type: 'usb-ready' });
+  } catch {
+    transmit(room.desktop, { type: 'usb-error' });
+    removeRoom(room);
+  }
 }
 
 const maintenance = setInterval(() => {
@@ -74,6 +96,11 @@ function acceptSocket(socket, room, role) {
   socket.on('pong', () => { socket.alive = true; });
   socket.on('error', () => socket.terminate());
   if (role === 'phone') transmit(room.desktop, { type: 'phone-connected' });
+  if (role === 'desktop' && room.device) {
+    room.expires = Date.now() + waitingTime;
+    usbConnections.set(room.device, room);
+    room.usbTask = launchUsb(room);
+  }
   socket.on('message', (packet, binary) => {
     if (role !== 'phone' || !binary || packet.length !== packetBytes) {
       socket.close(1008);
@@ -95,14 +122,15 @@ function acceptSocket(socket, room, role) {
   });
 }
 
-function upgrade(role, request, socket, head) {
+function upgrade(role, request, socket, head, phoneProtocol) {
   const match = /^\/mic-socket\/([a-zA-Z0-9_-]{24})$/.exec(request.url);
   const room = match && rooms.get(match[1]);
   const source = role === 'desktop'
     ? isDesktop(request)
-    : localAddress(request.socket) === room?.origin.hostname
+    : room?.origin.protocol === phoneProtocol && localAddress(request.socket) === room.origin.hostname
       && request.headers.origin === room.origin.origin;
   if (!room || !source || room[role] || (role === 'phone' && room.desktop?.readyState !== WebSocket.OPEN)
+    || (role === 'desktop' && usbConnections.has(room.device))
     || (!room.phone && room.expires <= Date.now())) {
     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
     return;
@@ -110,8 +138,44 @@ function upgrade(role, request, socket, head) {
   websocket.handleUpgrade(request, socket, head, (connection) => acceptSocket(connection, room, role));
 }
 
+function servePhone(acceptRequest) {
+  return async (request, response) => {
+    const filename = phoneFiles.get(request.url);
+    if (request.method !== 'GET' || !filename || !acceptRequest(request)) {
+      response.writeHead(404).end();
+      return;
+    }
+    try {
+      const [file, type] = filename;
+      const body = await readFile(new URL(`./public/${file}`, import.meta.url));
+      response.writeHead(200, {
+        'Content-Type': type,
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'X-Content-Type-Options': 'nosniff',
+        'Permissions-Policy': 'microphone=(self)',
+      }).end(body);
+    } catch {
+      response.writeHead(500).end();
+    }
+  };
+}
+
+function listen(server, port, host) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, resolve);
+  });
+}
+
 export async function startMicrophone(desktopServer) {
   const origins = new Map();
+  const usbOrigin = new URL(`http://127.0.0.1:${usbPhonePort}`);
+  const usbServer = createServer(servePhone((request) => request.headers.host === usbOrigin.host));
+  usbServer.on('upgrade', (request, socket, head) => upgrade('phone', request, socket, head, 'http:'));
+  await listen(usbServer, 0, '127.0.0.1');
+  usbServer.unref();
+  desktopServer.once('close', () => usbServer.close());
   desktopServer.on('upgrade', (request, socket, head) => upgrade('desktop', request, socket, head));
   try {
     const settings = modes.map((mode) => [mode, readOrigin(mode)]).filter(([, origin]) => origin);
@@ -124,31 +188,9 @@ export async function startMicrophone(desktopServer) {
         readFile(process.env.MIC_TLS_KEY || ''),
         readFile(process.env.MIC_TLS_CERT || ''),
       ]);
-      const phoneServer = createServer({ key, cert }, async (request, response) => {
-        const filename = phoneFiles.get(request.url);
-        if (request.method !== 'GET' || !filename || !interfaces.includes(localAddress(request.socket))) {
-          response.writeHead(404).end();
-          return;
-        }
-        try {
-          const [file, type] = filename;
-          const body = await readFile(new URL(`./public/${file}`, import.meta.url));
-          response.writeHead(200, {
-            'Content-Type': type,
-            'Cache-Control': 'no-store',
-            'Referrer-Policy': 'no-referrer',
-            'X-Content-Type-Options': 'nosniff',
-            'Permissions-Policy': 'microphone=(self)',
-          }).end(body);
-        } catch {
-          response.writeHead(500).end();
-        }
-      });
-      phoneServer.on('upgrade', (request, socket, head) => upgrade('phone', request, socket, head));
-      await new Promise((resolve, reject) => {
-        phoneServer.once('error', reject);
-        phoneServer.listen(securePort, '0.0.0.0', resolve);
-      });
+      const phoneServer = createSecureServer({ key, cert }, servePhone((request) => interfaces.includes(localAddress(request.socket))));
+      phoneServer.on('upgrade', (request, socket, head) => upgrade('phone', request, socket, head, 'https:'));
+      await listen(phoneServer, securePort, '0.0.0.0');
       for (const [mode, origin] of settings) origins.set(mode, origin);
       console.log(`Micro điện thoại đang dùng HTTPS trên cổng ${securePort}.`);
     }
@@ -156,17 +198,51 @@ export async function startMicrophone(desktopServer) {
     console.warn(`Micro điện thoại chưa bật được. Kiểm tra cổng, địa chỉ và chứng chỉ HTTPS (${error.code || error.name}).`);
   }
 
+  let discovery;
+  function discover() {
+    discovery ??= listUsbPhones().finally(() => { discovery = undefined; });
+    return discovery;
+  }
+
   return {
-    getModes: () => [...origins.keys()],
+    getModes: () => ['usb-direct', ...origins.keys()],
+    async getUsbDevices(request) {
+      if (!isDesktop(request)) return [403, { error: 'Hãy mở Kara Online trên máy tính.' }];
+      try {
+        return [200, { devices: await discover() }];
+      } catch (error) {
+        return [503, { error: usbDiscoveryError(error) }];
+      }
+    },
     async createRoom(request, url) {
       if (!isDesktop(request)) {
         return [403, { error: 'Hãy mở Kara Online trên máy tính để tạo mã ghép nối.' }];
       }
       const mode = url.searchParams.get('mode');
+      const id = randomBytes(18).toString('base64url');
+      if (mode === 'usb-direct') {
+        const device = url.searchParams.get('device');
+        let devices;
+        try {
+          devices = await discover();
+        } catch (error) {
+          return [503, { error: usbDiscoveryError(error) }];
+        }
+        if (!devices.some(({ id, state }) => id === device && state === 'device')) {
+          return [409, { error: 'Điện thoại đã rút cáp hoặc chưa cho phép gỡ lỗi USB.' }];
+        }
+        if (usbConnections.has(device)) return [409, { error: 'Điện thoại này đang kết nối micro.' }];
+        if (rooms.size >= 16) return [429, { error: 'Đã có quá nhiều phiên micro. Hãy thử lại sau.' }];
+        const link = new URL(`/mic#${id}`, usbOrigin).href;
+        rooms.set(id, {
+          id, device, link, origin: usbOrigin, localPort: usbServer.address().port,
+          expires: Date.now() + 10_000, maxBuffered: 4096,
+        });
+        return [201, { id }];
+      }
       const origin = origins.get(mode);
       if (!origin) return [503, { error: 'Chế độ này cần địa chỉ mạng và chứng chỉ HTTPS của máy tính.' }];
       if (rooms.size >= 16) return [429, { error: 'Đã có quá nhiều phiên micro. Hãy thử lại sau.' }];
-      const id = randomBytes(18).toString('base64url');
       const link = new URL(`/mic#${id}`, origin).href;
       const qr = await QRCode.toDataURL(link, { margin: 2, width: 220 });
       rooms.set(id, { id, origin, expires: Date.now() + waitingTime, maxBuffered: mode === 'usb' ? 4096 : 16384 });

@@ -31,12 +31,16 @@ const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost');
     const { pathname, searchParams } = url;
+    if (pathname === '/api/mic/usb-devices' && request.method === 'POST') {
+      const [status, result] = await microphone.getUsbDevices(request);
+      return json(response, status, result);
+    }
     if (pathname === '/api/mic/session' && request.method === 'POST') {
       const [status, result] = await microphone.createRoom(request, url);
       return json(response, status, result);
     }
     if (request.method !== 'GET') {
-      response.setHeader('Allow', pathname === '/api/mic/session' ? 'POST' : 'GET');
+      response.setHeader('Allow', pathname === '/api/mic/session' || pathname === '/api/mic/usb-devices' ? 'POST' : 'GET');
       return json(response, 405, { error: 'Phương thức không được hỗ trợ.' });
     }
     if (pathname === '/api/config') {

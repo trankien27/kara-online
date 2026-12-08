@@ -4,6 +4,9 @@ const panel = document.querySelector('#mic-panel');
 const triggers = [...document.querySelectorAll('[data-open-mic]')];
 const modes = document.querySelector('#mic-modes');
 const hint = document.querySelector('#mic-hint');
+const usbPicker = document.querySelector('#mic-usb-picker');
+const usbDevice = document.querySelector('#mic-usb-device');
+const usbStatus = document.querySelector('#mic-usb-status');
 const status = document.querySelector('#mic-status');
 const start = document.querySelector('#mic-start');
 const stop = document.querySelector('#mic-stop');
@@ -19,6 +22,9 @@ const sessions = new Set();
 let pending;
 let nextNumber = 1;
 let enabledModes;
+let usbPoll;
+let usbDevices = [];
+let usbError = '';
 const config = fetch('/api/config')
   .then((response) => response.json())
   .then(({ microphoneModes }) => microphoneModes ?? [])
@@ -34,6 +40,7 @@ function showStatus(message = '') {
 function showMode() {
   const mode = selectedMode();
   hint.textContent = {
+    'usb-direct': 'Cắm cáp dữ liệu, bật gỡ lỗi USB trên Android rồi chọn điện thoại.',
     usb: 'Dùng cáp USB dữ liệu, bật Chia sẻ mạng qua USB và tắt Wi-Fi trên điện thoại để đi qua dây.',
     wifi: 'Điện thoại và máy tính cần ở cùng mạng Wi-Fi.',
     online: 'Dùng điện thoại cùng mạng để quét mã, sau đó cấp quyền micro.',
@@ -45,6 +52,65 @@ function showMode() {
   }
 }
 
+function updateUsbControls() {
+  const visible = enabledModes?.includes('usb-direct') && selectedMode() === 'usb-direct';
+  usbPicker.hidden = !visible;
+  const message = usbError || (!usbDevices.length ? 'Chưa thấy điện thoại. Kiểm tra cáp và bật gỡ lỗi USB.' : '');
+  if (usbStatus.textContent !== message) usbStatus.textContent = message;
+  usbStatus.hidden = !visible || !message;
+  usbDevice.disabled = Boolean(pending) || !usbDevices.length;
+
+  if (panel.open && visible) {
+    usbPoll ??= setInterval(refreshUsbDevices, 1500);
+  } else {
+    clearInterval(usbPoll);
+    usbPoll = undefined;
+  }
+}
+
+function renderUsbDevices(devices) {
+  if (JSON.stringify(devices) === JSON.stringify(usbDevices)) return;
+  const selected = usbDevice.value;
+  usbDevices = devices;
+  const options = devices.map(({ id, name, state }) => {
+    const suffix = { unauthorized: ' · Chờ xác nhận trên điện thoại', offline: ' · Ngoại tuyến' }[state] ?? '';
+    const option = new Option(`${name}${suffix}`, id);
+    option.disabled = state !== 'device';
+    return option;
+  });
+  usbDevice.replaceChildren(...(options.length ? options : [new Option('Chưa có thiết bị', '')]));
+  if (options.some((option) => option.value === selected && !option.disabled)) usbDevice.value = selected;
+  else if (usbDevice.selectedIndex === -1) usbDevice.selectedIndex = 0;
+}
+
+let discoveringUsb = false;
+async function refreshUsbDevices() {
+  if (discoveringUsb || !panel.open || usbPicker.hidden) return;
+  discoveringUsb = true;
+  try {
+    const response = await fetch('/api/mic/usb-devices', { method: 'POST' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    usbError = '';
+    renderUsbDevices(data.devices);
+    for (const session of sessions) {
+      if (session.device && !data.devices.some(({ id, state }) => id === session.device && state === 'device')) {
+        disconnect(session, 'Đã mất kết nối USB. Cắm lại cáp rồi bấm Kết nối.');
+      }
+    }
+  } catch (error) {
+    usbError = error instanceof TypeError ? 'Không tìm được thiết bị USB. Kiểm tra Kara Online trên máy tính.' : error.message;
+    renderUsbDevices([]);
+  } finally {
+    discoveringUsb = false;
+    updateControls();
+  }
+}
+
+function selectedUsbPhone() {
+  return usbDevices.find(({ id, state }) => id === usbDevice.value && state === 'device');
+}
+
 function updateControls() {
   const count = [...sessions].filter((session) => session.connected).length;
   for (const trigger of triggers) {
@@ -53,8 +119,14 @@ function updateControls() {
   }
   modes.disabled = Boolean(pending);
   start.hidden = Boolean(pending);
-  start.disabled = !enabledModes?.includes(selectedMode()) || sessions.size >= maxSessions;
+  const mode = selectedMode();
+  const direct = mode === 'usb-direct';
+  const device = direct && selectedUsbPhone();
+  start.textContent = direct ? 'Kết nối' : 'Thêm micro';
+  start.disabled = !enabledModes?.includes(mode) || sessions.size >= maxSessions
+    || (direct && (!device || [...sessions].some((session) => session.device === device.id)));
   stop.hidden = !pending;
+  updateUsbControls();
 }
 
 function clearPairing(session) {
@@ -94,7 +166,7 @@ function disconnect(session, message = '') {
   if (message) showStatus(message);
 }
 
-function newSession(mode) {
+function newSession(mode, device) {
   const number = nextNumber++;
   const row = template.content.firstElementChild.cloneNode(true);
   const volume = row.querySelector('input');
@@ -102,10 +174,10 @@ function newSession(mode) {
   const audio = row.querySelector('audio');
   const state = row.querySelector('.mic-session-state');
   const remove = row.querySelector('.mic-disconnect');
-  const session = { controller: new AbortController(), row, volume, signal, audio, state };
-  const label = `Micro ${number}`;
+  const session = { controller: new AbortController(), row, volume, signal, audio, state, device: device?.id };
+  const label = device?.name ?? `Micro ${number}`;
   row.querySelector('h3').textContent = label;
-  state.textContent = mode === 'usb' ? 'Đang ghép qua cáp USB' : 'Đang ghép qua mạng';
+  state.textContent = mode.startsWith('usb') ? 'Đang ghép qua cáp USB' : 'Đang ghép qua mạng';
   volume.setAttribute('aria-label', `Âm lượng micro ${number}`);
   signal.setAttribute('aria-label', `Tín hiệu micro ${number}`);
   audio.setAttribute('aria-label', `Phát tiếng micro ${number}`);
@@ -185,12 +257,15 @@ async function connectOnline(session) {
 async function connect() {
   if (pending || sessions.size >= maxSessions || !enabledModes?.includes(selectedMode())) return;
   const mode = selectedMode();
-  const usb = mode === 'usb';
-  const session = newSession(mode);
+  const direct = mode === 'usb-direct';
+  const usb = mode.startsWith('usb');
+  const device = direct ? selectedUsbPhone() : undefined;
+  if (direct && !device) return;
+  const session = newSession(mode, device);
   sessions.add(session);
   pending = session;
   updateControls();
-  showStatus('Đang tạo mã ghép nối…');
+  showStatus(direct ? 'Đang kết nối qua cáp USB…' : 'Đang tạo mã ghép nối…');
   try {
     if (mode === 'online') {
       await connectOnline(session);
@@ -213,7 +288,9 @@ async function connect() {
       if (session.connected && sessions.has(session)) session.signal.value = data;
     };
 
-    const response = await fetch(`/api/mic/session?mode=${mode}`, {
+    const query = new URLSearchParams({ mode });
+    if (device) query.set('device', device.id);
+    const response = await fetch(`/api/mic/session?${query}`, {
       method: 'POST',
       signal: session.controller.signal,
     });
@@ -227,15 +304,23 @@ async function connect() {
     session.socket = socket;
     socket.binaryType = 'arraybuffer';
     socket.addEventListener('open', () => {
-      showPairing(session, data);
+      if (!direct) showPairing(session, data);
     });
-    socket.addEventListener('message', ({ data }) => {
+    socket.addEventListener('message', ({ data: message }) => {
       if (!sessions.has(session)) return;
-      if (data instanceof ArrayBuffer) {
-        playback.port.postMessage(data, [data]);
+      if (message instanceof ArrayBuffer) {
+        playback.port.postMessage(message, [message]);
         return;
       }
-      const { type } = JSON.parse(data);
+      const { type } = JSON.parse(message);
+      if (type === 'usb-ready') {
+        if (pending === session) showStatus('Đã mở trang micro trên Android. Cấp quyền micro nếu được hỏi.');
+        return;
+      }
+      if (type === 'usb-error') {
+        disconnect(session, 'Không mở được micro qua USB. Mở khóa Android, kiểm tra cáp rồi thử lại.');
+        return;
+      }
       const connected = type === 'phone-connected';
       setConnected(session, connected);
       if (!connected) {
@@ -243,11 +328,14 @@ async function connect() {
         if (!pending) {
           pending = session;
           updateControls();
-          showPairing(session, data);
+          if (direct) showStatus('Bật lại micro trên điện thoại để tiếp tục.');
+          else showPairing(session, data);
         }
       }
     });
-    socket.addEventListener('close', () => disconnect(session, 'Phiên micro đã đóng. Hãy tạo mã mới để kết nối lại.'));
+    socket.addEventListener('close', () => disconnect(session, direct
+      ? 'Phiên USB đã đóng. Bấm Kết nối để thử lại.'
+      : 'Phiên micro đã đóng. Hãy tạo mã mới để kết nối lại.'));
   } catch (error) {
     disconnect(session, mode === 'online' && error.name !== 'TypeError'
       ? error.message
@@ -260,10 +348,17 @@ for (const trigger of triggers) {
     if (panel.open) return;
     panel.showModal();
     const available = await config;
+    updateControls();
+    refreshUsbDevices();
     if (panel.open && !sessions.size && available.includes('online') && selectedMode() === 'online') connect();
   });
 }
-modes.addEventListener('change', showMode);
+panel.addEventListener('close', updateControls);
+modes.addEventListener('change', () => {
+  showMode();
+  refreshUsbDevices();
+});
+usbDevice.addEventListener('change', updateControls);
 start.addEventListener('click', connect);
 stop.addEventListener('click', () => disconnect(pending, 'Đã hủy ghép nối.'));
 copy.addEventListener('click', async () => {

@@ -178,10 +178,16 @@
       <fieldset id="mic-modes" class="mic-modes">
         <legend>Kết nối qua</legend>
         <label hidden><input type="radio" name="mic-mode" value="online"> Quét mã QR</label>
-        <label><input type="radio" name="mic-mode" value="usb" checked> Cáp USB</label>
+        <label><input type="radio" name="mic-mode" value="usb-direct" checked> Cáp USB (Android)</label>
+        <label hidden><input type="radio" name="mic-mode" value="usb"> Chia sẻ mạng qua USB</label>
         <label><input type="radio" name="mic-mode" value="wifi"> Wi-Fi</label>
       </fieldset>
       <p id="mic-hint" class="mic-hint"></p>
+      <label id="mic-usb-picker" class="mic-levels" hidden>
+        Điện thoại qua USB
+        <select id="mic-usb-device" disabled><option value="">Chưa có thiết bị</option></select>
+      </label>
+      <p id="mic-usb-status" class="mic-hint" role="status" hidden></p>
       <p id="mic-status" class="status" role="status" hidden></p>
       <div id="mic-pairing" class="mic-pairing" hidden>
         <img id="mic-qr" width="164" height="164" alt="Mã QR ghép nối micro">
