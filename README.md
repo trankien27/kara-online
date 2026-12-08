@@ -36,18 +36,46 @@ Trên bản Netlify, vào **Micro điện thoại** và chọn **Quét mã QR �
 
 ### Dùng micro USB trên trang Netlify
 
-1. Trên PC, cài Node.js và [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools). Thêm `platform-tools` vào `PATH` hoặc đặt `MIC_ADB_PATH` trong `.env`. Trên Android, bật gỡ lỗi USB, cắm cáp dữ liệu và xác nhận cho phép máy tính.
-2. Trong thư mục Kara Online, chạy các lệnh dưới đây. Thay địa chỉ mẫu bằng địa chỉ chính xác đang mở trên trình duyệt, kể cả khi dùng tên miền riêng. Giữ cửa sổ lệnh mở trong lúc hát.
+Các máy dùng chung một trang Netlify. Chạy cầu nối trên chính máy Windows đang cắm điện thoại Android.
+
+#### Cài một lần trên mỗi máy Windows
+
+1. Cài Node.js 22 trở lên, Chrome và [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools).
+2. Mở PowerShell, tải mã nguồn và cài thư viện. Nếu máy chưa có Git, chọn **Code → Download ZIP** trên [GitHub](https://github.com/trankien27/kara-online), giải nén rồi chạy `npm.cmd install` trong thư mục vừa giải nén.
 
    ```powershell
+   git clone https://github.com/trankien27/kara-online.git
+   cd kara-online
    npm.cmd install
+   ```
+
+3. Thêm thư mục `platform-tools` vào `PATH` hoặc tạo file `.env` cạnh `package.json` và điền đường dẫn thật tới `adb.exe`.
+
+   ```dotenv
+   MIC_ADB_PATH=C:/Tools/platform-tools/adb.exe
+   ```
+
+4. Bật **Gỡ lỗi USB** trên Android. Cắm cáp truyền dữ liệu, mở khóa điện thoại và xác nhận cho phép gỡ lỗi USB khi được hỏi. [Hướng dẫn Android](https://developer.android.com/tools/adb#Enabling)
+
+#### Mỗi lần sử dụng
+
+1. Trong thư mục Kara Online, chạy lệnh sau và giữ cửa sổ PowerShell mở trong lúc hát. Thay địa chỉ mẫu bằng URL HTTPS của trang Netlify hoặc tên miền riêng, gồm tên miền và phần `https://`.
+
+   ```powershell
    npm.cmd run bridge -- https://ten-site.netlify.app
    ```
 
    Có thể lưu địa chỉ vào `MIC_WEB_ORIGIN` trong `.env` trên PC, rồi chạy `npm.cmd run bridge`.
-3. Dùng Chrome trên PC để mở trang Netlify. Vào **Micro điện thoại → Cáp USB (Android)** và cho phép truy cập thiết bị cục bộ nếu Chrome hỏi. Chọn Android, bấm **Kết nối** và cấp quyền micro trên điện thoại nếu được hỏi.
+2. Cắm Android vào PC. Mở cùng địa chỉ web bằng Chrome, vào **Micro điện thoại → Cáp USB (Android)** và cho phép truy cập thiết bị cục bộ nếu Chrome hỏi.
+3. Chọn điện thoại và bấm **Kết nối**. Trên Android, cấp quyền micro nếu được hỏi và bấm **Bật micro** nếu trình duyệt đang chờ thao tác. Khi máy tính báo **Đã kết nối** và đồng hồ tín hiệu nhảy lúc bạn nói, micro đã sẵn sàng.
 
-Cầu nối lắng nghe trên `127.0.0.1:38766` và chỉ chấp nhận địa chỉ web đã khai báo. Âm thanh USB đi từ Android tới PC qua cáp rồi được phát ngay trong trình duyệt trên PC. Nếu Chrome đã chặn quyền truy cập cục bộ, mở cài đặt của trang để cấp lại quyền. [Quyền truy cập mạng cục bộ trên Chrome](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access)
+#### Khi chưa kết nối được
+
+- **Trang chỉ có quét QR**. Kiểm tra Netlify đã deploy bản mới từ nhánh `main` rồi tải lại trang.
+- **Trang báo không kết nối được cầu nối**. Kiểm tra cửa sổ PowerShell vẫn mở và URL trong lệnh trùng với địa chỉ đang mở trên Chrome. Nếu đã chặn quyền truy cập cục bộ, mở cài đặt của trang để cấp lại quyền. [Quyền truy cập mạng cục bộ trên Chrome](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access)
+- **Trang báo chưa tìm thấy ADB hoặc điện thoại**. Kiểm tra `MIC_ADB_PATH` hoặc `PATH`, khởi động lại cầu nối, rồi kiểm tra cáp dữ liệu và xác nhận gỡ lỗi USB trên Android.
+
+Cầu nối lắng nghe trên `127.0.0.1:38766` và chỉ chấp nhận địa chỉ web đã khai báo. Âm thanh USB đi từ Android tới PC qua cáp rồi được phát ngay trong trình duyệt trên PC.
 
 ## Micro điện thoại
 
