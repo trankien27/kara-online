@@ -40,10 +40,10 @@ function localAddress(socket) {
   return socket?.localAddress?.replace(/^::ffff:/, '');
 }
 
-function isDesktop(request) {
+export function desktopRequestAllowed(request, webOrigin) {
   return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress)
     && /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(request.headers.host ?? '')
-    && request.headers.origin === `http://${request.headers.host}`;
+    && request.headers.origin === (webOrigin ?? `http://${request.headers.host}`);
 }
 
 function transmit(socket, message) {
@@ -122,14 +122,15 @@ function acceptSocket(socket, room, role) {
   });
 }
 
-function upgrade(role, request, socket, head, phoneProtocol) {
+function upgrade(role, request, socket, head, desktopServer, phoneProtocol) {
   const match = /^\/mic-socket\/([a-zA-Z0-9_-]{24})$/.exec(request.url);
   const room = match && rooms.get(match[1]);
   const source = role === 'desktop'
-    ? isDesktop(request)
+    ? desktopRequestAllowed(request, room?.webOrigin)
     : room?.origin.protocol === phoneProtocol && localAddress(request.socket) === room.origin.hostname
       && request.headers.origin === room.origin.origin;
-  if (!room || !source || room[role] || (role === 'phone' && room.desktop?.readyState !== WebSocket.OPEN)
+  if (!room || room.desktopServer !== desktopServer || !source || room[role]
+    || (role === 'phone' && room.desktop?.readyState !== WebSocket.OPEN)
     || (role === 'desktop' && usbConnections.has(room.device))
     || (!room.phone && room.expires <= Date.now())) {
     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
@@ -168,17 +169,17 @@ function listen(server, port, host) {
   });
 }
 
-export async function startMicrophone(desktopServer) {
+export async function startMicrophone(desktopServer, { webOrigin } = {}) {
   const origins = new Map();
   const usbOrigin = new URL(`http://127.0.0.1:${usbPhonePort}`);
   const usbServer = createServer(servePhone((request) => request.headers.host === usbOrigin.host));
-  usbServer.on('upgrade', (request, socket, head) => upgrade('phone', request, socket, head, 'http:'));
+  usbServer.on('upgrade', (request, socket, head) => upgrade('phone', request, socket, head, desktopServer, 'http:'));
   await listen(usbServer, 0, '127.0.0.1');
   usbServer.unref();
   desktopServer.once('close', () => usbServer.close());
-  desktopServer.on('upgrade', (request, socket, head) => upgrade('desktop', request, socket, head));
+  desktopServer.on('upgrade', (request, socket, head) => upgrade('desktop', request, socket, head, desktopServer));
   try {
-    const settings = modes.map((mode) => [mode, readOrigin(mode)]).filter(([, origin]) => origin);
+    const settings = webOrigin ? [] : modes.map((mode) => [mode, readOrigin(mode)]).filter(([, origin]) => origin);
     if (settings.length) {
       const interfaces = settings.map(([, origin]) => origin.hostname);
       if (new Set(interfaces).size !== interfaces.length) {
@@ -189,8 +190,9 @@ export async function startMicrophone(desktopServer) {
         readFile(process.env.MIC_TLS_CERT || ''),
       ]);
       const phoneServer = createSecureServer({ key, cert }, servePhone((request) => interfaces.includes(localAddress(request.socket))));
-      phoneServer.on('upgrade', (request, socket, head) => upgrade('phone', request, socket, head, 'https:'));
+      phoneServer.on('upgrade', (request, socket, head) => upgrade('phone', request, socket, head, desktopServer, 'https:'));
       await listen(phoneServer, securePort, '0.0.0.0');
+      desktopServer.once('close', () => phoneServer.close());
       for (const [mode, origin] of settings) origins.set(mode, origin);
       console.log(`Micro điện thoại đang dùng HTTPS trên cổng ${securePort}.`);
     }
@@ -207,7 +209,7 @@ export async function startMicrophone(desktopServer) {
   return {
     getModes: () => ['usb-direct', ...origins.keys()],
     async getUsbDevices(request) {
-      if (!isDesktop(request)) return [403, { error: 'Hãy mở Kara Online trên máy tính.' }];
+      if (!desktopRequestAllowed(request, webOrigin)) return [403, { error: 'Hãy mở Kara Online trên máy tính.' }];
       try {
         return [200, { devices: await discover() }];
       } catch (error) {
@@ -215,7 +217,7 @@ export async function startMicrophone(desktopServer) {
       }
     },
     async createRoom(request, url) {
-      if (!isDesktop(request)) {
+      if (!desktopRequestAllowed(request, webOrigin)) {
         return [403, { error: 'Hãy mở Kara Online trên máy tính để tạo mã ghép nối.' }];
       }
       const mode = url.searchParams.get('mode');
@@ -235,7 +237,7 @@ export async function startMicrophone(desktopServer) {
         if (rooms.size >= 16) return [429, { error: 'Đã có quá nhiều phiên micro. Hãy thử lại sau.' }];
         const link = new URL(`/mic#${id}`, usbOrigin).href;
         rooms.set(id, {
-          id, device, link, origin: usbOrigin, localPort: usbServer.address().port,
+          id, device, link, origin: usbOrigin, desktopServer, webOrigin, localPort: usbServer.address().port,
           expires: Date.now() + 10_000, maxBuffered: 4096,
         });
         return [201, { id }];
@@ -245,7 +247,7 @@ export async function startMicrophone(desktopServer) {
       if (rooms.size >= 16) return [429, { error: 'Đã có quá nhiều phiên micro. Hãy thử lại sau.' }];
       const link = new URL(`/mic#${id}`, origin).href;
       const qr = await QRCode.toDataURL(link, { margin: 2, width: 220 });
-      rooms.set(id, { id, origin, expires: Date.now() + waitingTime, maxBuffered: mode === 'usb' ? 4096 : 16384 });
+      rooms.set(id, { id, origin, desktopServer, expires: Date.now() + waitingTime, maxBuffered: mode === 'usb' ? 4096 : 16384 });
       return [201, { id, link, qr }];
     },
   };

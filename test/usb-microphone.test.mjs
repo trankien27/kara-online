@@ -6,7 +6,12 @@ import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
 import { WebSocket } from 'ws';
 
-test('discovers Android over USB and relays microphone packets until disconnected', { timeout: 7000 }, async (t) => {
+test('discovers Android and relays USB audio from localhost', { timeout: 7000 }, (t) => checkUsbAudio(t));
+test('relays USB audio from the configured HTTPS site and rejects other origins', { timeout: 7000 }, (t) => (
+  checkUsbAudio(t, 'https://kara.example')
+));
+
+async function checkUsbAudio(t, webOrigin) {
   const calls = [];
   let localPort;
   let phoneLink;
@@ -35,39 +40,53 @@ test('discovers Android over USB and relays microphone packets until disconnecte
     syncBuiltinESMExports();
   });
 
-  const { startMicrophone } = await import('../microphone.mjs');
-  const desktopServer = createServer(async (request, response) => {
-    const url = new URL(request.url, origin);
-    const [status, body] = url.pathname === '/devices'
-      ? await microphone.getUsbDevices(request)
-      : await microphone.createRoom(request, url);
-    response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
-  });
-  const microphone = await startMicrophone(desktopServer);
+  const desktopServer = webOrigin ? await (await import('../usb-bridge.mjs')).createUsbBridge(webOrigin) : await createLocalMicServer();
   desktopServer.listen(0, '127.0.0.1');
   await once(desktopServer, 'listening');
   t.after(() => desktopServer.close());
   const origin = `http://127.0.0.1:${desktopServer.address().port}`;
-  const post = (path, requestOrigin = origin) => fetch(`${origin}${path}`, {
+  const trustedOrigin = webOrigin ?? origin;
+  const post = (path, requestOrigin = trustedOrigin) => fetch(`${origin}/api/mic/${path}`, {
     method: 'POST', headers: { Origin: requestOrigin },
   });
-  assert.equal((await post('/devices', 'https://other.example')).status, 403);
-  const devices = await (await post('/devices')).json();
+  const forbidden = await post('usb-devices', 'https://other.example');
+  assert.equal(forbidden.status, 403);
+  assert.equal(forbidden.headers.get('Access-Control-Allow-Origin'), null);
+  if (webOrigin) {
+    assert.equal((await post('usb-devices', origin)).status, 403);
+    assert.equal((await post('session?mode=wifi')).status, 404);
+    const preflight = await fetch(`${origin}/api/mic/usb-devices`, {
+      method: 'OPTIONS', headers: { Origin: webOrigin, 'Access-Control-Request-Method': 'POST' },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('Access-Control-Allow-Methods'), 'POST');
+    assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), webOrigin);
+  }
+  const discovery = await post('usb-devices');
+  if (webOrigin) assert.equal(discovery.headers.get('Access-Control-Allow-Origin'), webOrigin);
+  const devices = await discovery.json();
   assert.deepEqual(devices, { devices: [
     { id: '7', name: 'Pixel 9', state: 'device' },
     { id: '8', name: 'Android (PHONEY)', state: 'unauthorized' },
   ] });
-  assert.equal((await post('/session?mode=usb-direct&device=8')).status, 409);
+  assert.equal((await post('session?mode=usb-direct&device=8')).status, 409);
 
-  const created = await post('/session?mode=usb-direct&device=7');
+  const created = await post('session?mode=usb-direct&device=7');
   assert.equal(created.status, 201);
   const { id } = await created.json();
-  const desktop = new WebSocket(`${origin.replace('http:', 'ws:')}/mic-socket/${id}`, { origin });
+  const socketUrl = `${origin.replace('http:', 'ws:')}/mic-socket/${id}`;
+  if (webOrigin) {
+    const rejected = new WebSocket(socketUrl, { origin: 'https://other.example' });
+    const [error] = await once(rejected, 'error');
+    assert.match(error.message, /403/);
+    assert.ok(!localPort);
+  }
+  const desktop = new WebSocket(socketUrl, { origin: trustedOrigin });
   t.after(() => desktop.terminate());
   const [ready] = await once(desktop, 'message');
   assert.equal(JSON.parse(ready).type, 'usb-ready');
   assert.equal(phoneLink.hash, `#${id}`);
-  assert.equal((await post('/session?mode=usb-direct&device=7')).status, 409);
+  assert.equal((await post('session?mode=usb-direct&device=7')).status, 409);
 
   const pageRequest = get(`http://127.0.0.1:${localPort}/mic`, { headers: { Host: phoneLink.host } });
   const [response] = await once(pageRequest, 'response');
@@ -87,4 +106,17 @@ test('discovers Android over USB and relays microphone packets until disconnecte
   desktop.close();
   await closed;
   assert.deepEqual(calls.at(-1), ['-t', '7', 'reverse', '--remove', `tcp:${phoneLink.port}`]);
-});
+}
+
+async function createLocalMicServer() {
+  const { startMicrophone } = await import('../microphone.mjs');
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, 'http://localhost');
+    const [status, body] = url.pathname === '/api/mic/usb-devices'
+      ? await microphone.getUsbDevices(request)
+      : await microphone.createRoom(request, url);
+    response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+  });
+  const microphone = await startMicrophone(server);
+  return server;
+}

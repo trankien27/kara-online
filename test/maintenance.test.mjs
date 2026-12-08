@@ -130,4 +130,7 @@ test('Netlify caches only successful searches and varies by query and page', asy
   assert.equal(invalidQuery.headers.get('Netlify-CDN-Cache-Control'), null);
   const config = await api(new Request(`${origin}/api/config`));
   assert.equal(config.headers.get('Netlify-CDN-Cache-Control'), null);
+  const { microphoneModes, microphoneBridge } = await config.json();
+  assert.deepEqual(microphoneModes, ['online', 'usb-direct']);
+  assert.equal(microphoneBridge, 'http://127.0.0.1:38766');
 });

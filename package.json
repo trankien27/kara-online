@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
+    "bridge": "node --env-file-if-exists=.env usb-bridge.mjs",
     "dev": "node --watch --env-file-if-exists=.env server.mjs",
     "test": "node --test"
   },

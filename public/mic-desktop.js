@@ -22,13 +22,13 @@ const sessions = new Set();
 let pending;
 let nextNumber = 1;
 let enabledModes;
+let bridgeOrigin;
 let usbPoll;
 let usbDevices = [];
 let usbError = '';
 const config = fetch('/api/config')
   .then((response) => response.json())
-  .then(({ microphoneModes }) => microphoneModes ?? [])
-  .catch(() => []);
+  .catch(() => ({}));
 
 const selectedMode = () => modes.querySelector(':checked').value;
 
@@ -45,11 +45,26 @@ function showMode() {
     wifi: 'Điện thoại và máy tính cần ở cùng mạng Wi-Fi.',
     online: 'Dùng điện thoại cùng mạng để quét mã, sau đó cấp quyền micro.',
   }[mode];
+  if (mode === 'usb-direct' && bridgeOrigin) {
+    hint.textContent = 'Chạy cầu nối USB trên PC, cắm Android rồi cho phép Chrome kết nối với thiết bị cục bộ nếu được hỏi.';
+  }
   if (enabledModes) {
     const available = enabledModes.includes(mode);
     updateControls();
     showStatus(available ? '' : 'Chế độ này chưa được cấu hình địa chỉ mạng và HTTPS. Xem mục Micro điện thoại trong README.');
   }
+}
+
+function postMic(path, { direct = false, signal } = {}) {
+  const bridge = direct && bridgeOrigin;
+  return fetch(`${bridge || ''}${path}`, {
+    method: 'POST', signal,
+    ...(bridge && { targetAddressSpace: 'loopback', credentials: 'omit' }),
+  });
+}
+
+function bridgeMessage() {
+  return `Không kết nối được cầu nối USB. Chạy npm run bridge -- ${location.origin} trên PC rồi cho phép Chrome truy cập thiết bị cục bộ.`;
 }
 
 function updateUsbControls() {
@@ -88,7 +103,7 @@ async function refreshUsbDevices() {
   if (discoveringUsb || !panel.open || usbPicker.hidden) return;
   discoveringUsb = true;
   try {
-    const response = await fetch('/api/mic/usb-devices', { method: 'POST' });
+    const response = await postMic('/api/mic/usb-devices', { direct: true });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error);
     usbError = '';
@@ -99,7 +114,9 @@ async function refreshUsbDevices() {
       }
     }
   } catch (error) {
-    usbError = error instanceof TypeError ? 'Không tìm được thiết bị USB. Kiểm tra Kara Online trên máy tính.' : error.message;
+    usbError = error instanceof TypeError
+      ? (bridgeOrigin ? bridgeMessage() : 'Không tìm được thiết bị USB. Kiểm tra Kara Online trên máy tính.')
+      : error.message;
     renderUsbDevices([]);
   } finally {
     discoveringUsb = false;
@@ -122,7 +139,7 @@ function updateControls() {
   const mode = selectedMode();
   const direct = mode === 'usb-direct';
   const device = direct && selectedUsbPhone();
-  start.textContent = direct ? 'Kết nối' : 'Thêm micro';
+  start.textContent = direct ? 'Kết nối' : (mode === 'online' && !sessions.size ? 'Tạo mã QR' : 'Thêm micro');
   start.disabled = !enabledModes?.includes(mode) || sessions.size >= maxSessions
     || (direct && (!device || [...sessions].some((session) => session.device === device.id)));
   stop.hidden = !pending;
@@ -290,8 +307,8 @@ async function connect() {
 
     const query = new URLSearchParams({ mode });
     if (device) query.set('device', device.id);
-    const response = await fetch(`/api/mic/session?${query}`, {
-      method: 'POST',
+    const response = await postMic(`/api/mic/session?${query}`, {
+      direct,
       signal: session.controller.signal,
     });
     const data = await response.json();
@@ -300,7 +317,8 @@ async function connect() {
       disconnect(session, data.error || 'Không tạo được mã ghép nối.');
       return;
     }
-    const socket = new WebSocket(`ws://${location.host}/mic-socket/${data.id}`);
+    const origin = direct && bridgeOrigin ? bridgeOrigin : location.origin;
+    const socket = new WebSocket(`${origin.replace(/^http/, 'ws')}/mic-socket/${data.id}`);
     session.socket = socket;
     socket.binaryType = 'arraybuffer';
     socket.addEventListener('open', () => {
@@ -333,12 +351,17 @@ async function connect() {
         }
       }
     });
+    socket.addEventListener('error', () => {
+      if (direct && bridgeOrigin && socket.readyState !== WebSocket.OPEN && pending === session) {
+        disconnect(session, bridgeMessage());
+      }
+    });
     socket.addEventListener('close', () => disconnect(session, direct
       ? 'Phiên USB đã đóng. Bấm Kết nối để thử lại.'
       : 'Phiên micro đã đóng. Hãy tạo mã mới để kết nối lại.'));
   } catch (error) {
-    disconnect(session, mode === 'online' && error.name !== 'TypeError'
-      ? error.message
+    disconnect(session, mode === 'online' && error.name !== 'TypeError' ? error.message
+      : direct && bridgeOrigin && error instanceof TypeError ? bridgeMessage()
       : 'Không khởi tạo được âm thanh hoặc kết nối. Hãy thử lại.');
   }
 }
@@ -347,10 +370,10 @@ for (const trigger of triggers) {
   trigger.addEventListener('click', async () => {
     if (panel.open) return;
     panel.showModal();
-    const available = await config;
+    await config;
     updateControls();
     refreshUsbDevices();
-    if (panel.open && !sessions.size && available.includes('online') && selectedMode() === 'online') connect();
+    if (panel.open && !sessions.size && enabledModes.length === 1 && selectedMode() === 'online') connect();
   });
 }
 panel.addEventListener('close', updateControls);
@@ -372,13 +395,14 @@ copy.addEventListener('click', async () => {
 });
 start.disabled = true;
 showMode();
-config.then((available) => {
+config.then(({ microphoneModes: available = [], microphoneBridge }) => {
   enabledModes = available;
+  bridgeOrigin = microphoneBridge;
   for (const option of modes.querySelectorAll('[name="mic-mode"]')) {
     option.closest('label').hidden = available.length ? !available.includes(option.value) : option.value === 'online';
   }
   modes.hidden = available.length === 1;
-  if (available.length === 1) modes.querySelector(`[value="${available[0]}"]`).checked = true;
+  if (available.length) modes.querySelector(`[value="${available[0]}"]`).checked = true;
   if (!sessions.size) showMode();
 });
 window.addEventListener('pagehide', () => {

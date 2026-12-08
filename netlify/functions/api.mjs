@@ -1,4 +1,5 @@
 import { hasYouTubeKey, videoSearch } from '../../youtube.mjs';
+import { usbBridgeOrigin } from '../../usb-bridge-address.mjs';
 
 export const config = {
   path: ['/api/config', '/api/videos'],
@@ -15,7 +16,11 @@ export default async (request) => {
   }
   const { pathname, searchParams } = new URL(request.url);
   if (pathname === '/api/config') {
-    return Response.json({ youtubeSearch: hasYouTubeKey, microphoneModes: ['online'] }, { headers });
+    return Response.json({
+      youtubeSearch: hasYouTubeKey,
+      microphoneModes: ['online', 'usb-direct'],
+      microphoneBridge: usbBridgeOrigin,
+    }, { headers });
   }
   const { status, data } = await videoSearch(searchParams);
   const searchHeaders = status === 200 && pathname === '/api/videos' ? {

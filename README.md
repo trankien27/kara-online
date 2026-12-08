@@ -32,7 +32,22 @@ Kết nối repo GitHub và chọn nhánh `main` làm nhánh production. [netlif
 
 Thêm biến `YOUTUBE_API_KEY` trong **Project configuration → Environment variables** trên Netlify, chọn phạm vi **Functions** nếu có, rồi chạy lại deploy. Khi chưa có biến này, bản web dùng danh sách mẫu.
 
-Trên bản Netlify, mở **Micro điện thoại** để trang tự tạo mã QR. Quét bằng điện thoại cùng mạng, bấm **Bật micro** và cấp quyền. Netlify hỗ trợ ghép nối, còn WebRTC chuyển âm thanh trực tiếp giữa hai trình duyệt. Các chế độ USB và Wi-Fi dùng máy chủ trên PC được mô tả bên dưới.
+Trên bản Netlify, vào **Micro điện thoại** và chọn **Quét mã QR → Tạo mã QR** hoặc **Cáp USB (Android)**. Chế độ QR dùng WebRTC để truyền âm thanh giữa hai trình duyệt. Chế độ USB dùng cầu nối trên PC.
+
+### Dùng micro USB trên trang Netlify
+
+1. Trên PC, cài Node.js và [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools). Thêm `platform-tools` vào `PATH` hoặc đặt `MIC_ADB_PATH` trong `.env`. Trên Android, bật gỡ lỗi USB, cắm cáp dữ liệu và xác nhận cho phép máy tính.
+2. Trong thư mục Kara Online, chạy các lệnh dưới đây. Thay địa chỉ mẫu bằng địa chỉ chính xác đang mở trên trình duyệt, kể cả khi dùng tên miền riêng. Giữ cửa sổ lệnh mở trong lúc hát.
+
+   ```powershell
+   npm.cmd install
+   npm.cmd run bridge -- https://ten-site.netlify.app
+   ```
+
+   Có thể lưu địa chỉ vào `MIC_WEB_ORIGIN` trong `.env` trên PC, rồi chạy `npm.cmd run bridge`.
+3. Dùng Chrome trên PC để mở trang Netlify. Vào **Micro điện thoại → Cáp USB (Android)** và cho phép truy cập thiết bị cục bộ nếu Chrome hỏi. Chọn Android, bấm **Kết nối** và cấp quyền micro trên điện thoại nếu được hỏi.
+
+Cầu nối lắng nghe trên `127.0.0.1:38766` và chỉ chấp nhận địa chỉ web đã khai báo. Âm thanh USB đi từ Android tới PC qua cáp rồi được phát ngay trong trình duyệt trên PC. Nếu Chrome đã chặn quyền truy cập cục bộ, mở cài đặt của trang để cấp lại quyền. [Quyền truy cập mạng cục bộ trên Chrome](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access)
 
 ## Micro điện thoại
 
